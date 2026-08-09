@@ -19,6 +19,24 @@
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; }
 
+  .tabs {
+    display: flex; gap: 6px; padding: 8px 10px 0;
+    background: #161616; border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    background: #242424; border: 1px solid var(--border); border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    padding: 9px 22px; color: var(--muted); font-size: 13px;
+  }
+  .tab:hover { background: #2e2e2e; color: var(--text); }
+  .tab.active {
+    background: var(--accent); border-color: var(--accent);
+    color: #fff; font-weight: 600;
+  }
+
+  .panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .panel.hidden { display: none; }
+
   .toolbar {
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
@@ -33,6 +51,10 @@
   .toolbar input[type="text"] {
     width: 320px; background: #1a1a1a; color: var(--text); border: 1px solid var(--border);
     border-radius: 4px; padding: 4px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+  }
+  .toolbar input.ro {
+    width: 84px; background: #141414; color: #cfcfcf;
+    border-style: dashed; text-align: center; cursor: default;
   }
   button {
     background: #3a3a3a; color: var(--text); border: 1px solid #4a4a4a; border-radius: 4px;
@@ -59,7 +81,7 @@
   }
   canvas {
     display: block; cursor: default;
-    max-width: 100%; max-height: calc(100vh - 180px);
+    max-width: 100%; max-height: calc(100vh - 220px);
     width: auto; height: auto;
   }
   canvas.crop-mode { cursor: crosshair; }
@@ -87,6 +109,12 @@
 </style>
 </head>
 <body>
+  <div class="tabs">
+    <button id="tabImage" class="tab active">이미지 모드</button>
+    <button id="tabSprite" class="tab">스프라이트 모드</button>
+  </div>
+
+  <div id="panelImage" class="panel">
   <div class="toolbar">
     <div class="group">
       <button id="btnAdd">이미지 추가</button>
@@ -135,6 +163,64 @@
     <span id="statusInfo">이미지를 추가하세요</span>
     <span class="hint">파일을 창에 끌어놓아도 추가됨 · 클릭/드래그: 선택·이동 · 방향키: 1px(Shift:10px) · 꼭짓점: 비율유지 리사이즈 · 휠: 확대/축소 · Ctrl+Z/Y · Delete</span>
   </div>
+  </div><!-- /panelImage -->
+
+  <div id="panelSprite" class="panel hidden">
+  <div class="toolbar">
+    <div class="group">
+      <button id="spBtnLoad">이미지 열기</button>
+      <input id="spFileInput" type="file" accept="image/*" hidden />
+    </div>
+    <div class="group">
+      <label>행</label>
+      <input id="spRows" type="number" min="1" value="1" />
+      <label>열</label>
+      <input id="spCols" type="number" min="1" value="1" />
+    </div>
+    <div class="group">
+      <label>가로 패딩</label>
+      <input id="spPadX" type="number" min="0" value="0" />
+      <label>세로 패딩</label>
+      <input id="spPadY" type="number" min="0" value="0" />
+    </div>
+    <div class="group">
+      <label>가로 확장</label>
+      <input id="spExpX" type="number" min="0" value="0" title="각 스프라이트 좌우에 추가할 투명 여백(px, 한쪽당) — 중앙 기준" />
+      <label>세로 확장</label>
+      <input id="spExpY" type="number" min="0" value="0" title="각 스프라이트 상하에 추가할 투명 여백(px, 한쪽당) — 중앙 기준" />
+    </div>
+    <div class="group">
+      <label>베이스</label>
+      <input id="spBaseSize" type="text" class="ro" readonly tabindex="-1" value="-" title="패딩 적용 전 셀 크기" />
+      <label>적용</label>
+      <input id="spOutW" type="number" min="1" title="최종 스프라이트 가로 — 직접 입력하면 패딩/확장이 자동 조정됨" />
+      <label>×</label>
+      <input id="spOutH" type="number" min="1" title="최종 스프라이트 세로 — 직접 입력하면 패딩/확장이 자동 조정됨" />
+    </div>
+    <div class="group">
+      <button id="spBtnSelMode" class="warn">선택 모드</button>
+      <button id="spBtnSelClear" disabled>선택 해제</button>
+    </div>
+    <div class="group">
+      <label>저장 경로</label>
+      <input id="spSavePath" type="text" placeholder="예: C:\Users\SSAFY\Pictures\imagecut" />
+      <button id="spBtnSaveSheet" class="primary" title="패딩 적용된 스프라이트를 현재 배열 그대로 한 장으로 저장">시트 저장</button>
+      <button id="spBtnSaveEach" class="primary" title="각 스프라이트를 개별 PNG로 저장">개별 저장</button>
+      <button id="spBtnSaveStrip" class="primary" disabled title="선택한 순서대로 가로 일렬 이미지로 저장">선택 저장</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="canvas-wrap">
+      <canvas id="spCanvas" width="512" height="320"></canvas>
+    </div>
+  </div>
+
+  <div class="status">
+    <span id="spStatus">스프라이트 시트 이미지를 열어주세요</span>
+    <span class="hint">첫 번째 칸의 좌/상 가이드라인 드래그로 패딩 조절(중앙 기준) · 행/열 변경 시 패딩 0 리셋 · 선택 모드: 클릭 순서대로 번호 표시</span>
+  </div>
+  </div><!-- /panelSprite -->
 
   <div id="dropOverlay" class="drop-overlay"><div class="label">여기로 이미지 드롭</div></div>
 
@@ -534,7 +620,8 @@
   const dropOverlay = document.getElementById('dropOverlay');
   let dragDepth = 0;
   function isFileDrag(e) {
-    return e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+    return window.activeTab === 'image' &&
+      e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   }
   window.addEventListener('dragenter', (e) => {
     if (!isFileDrag(e)) return;
@@ -632,7 +719,7 @@
     } else {
       // Browser fallback
       const a = document.createElement('a');
-      const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 15);
+      const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
       a.href = URL.createObjectURL(blob);
       a.download = `${ts}.png`;
       document.body.appendChild(a);
@@ -809,6 +896,7 @@
   // -------- Keyboard --------
 
   window.addEventListener('keydown', (e) => {
+    if (window.activeTab !== 'image') return;
     if (e.target.tagName === 'INPUT') return;
 
     // Undo / Redo
@@ -1056,6 +1144,749 @@
   // Initial paint
   draw();
   updateButtons();
+})();
+</script>
+
+<script>
+// -------- Tabs --------
+(() => {
+  const tabImage = document.getElementById('tabImage');
+  const tabSprite = document.getElementById('tabSprite');
+  const panelImage = document.getElementById('panelImage');
+  const panelSprite = document.getElementById('panelSprite');
+  window.activeTab = 'image';
+  function selectTab(tab) {
+    window.activeTab = tab;
+    tabImage.classList.toggle('active', tab === 'image');
+    tabSprite.classList.toggle('active', tab === 'sprite');
+    panelImage.classList.toggle('hidden', tab !== 'image');
+    panelSprite.classList.toggle('hidden', tab !== 'sprite');
+  }
+  tabImage.addEventListener('click', () => selectTab('image'));
+  tabSprite.addEventListener('click', () => selectTab('sprite'));
+})();
+</script>
+
+<script>
+// -------- Sprite mode --------
+(() => {
+  const canvas = document.getElementById('spCanvas');
+  const ctx = canvas.getContext('2d');
+  const fileInput = document.getElementById('spFileInput');
+  const btnLoad = document.getElementById('spBtnLoad');
+  const btnSelMode = document.getElementById('spBtnSelMode');
+  const btnSelClear = document.getElementById('spBtnSelClear');
+  const btnSaveSheet = document.getElementById('spBtnSaveSheet');
+  const btnSaveEach = document.getElementById('spBtnSaveEach');
+  const btnSaveStrip = document.getElementById('spBtnSaveStrip');
+  const rowsIn = document.getElementById('spRows');
+  const colsIn = document.getElementById('spCols');
+  const padXIn = document.getElementById('spPadX');
+  const padYIn = document.getElementById('spPadY');
+  const expXIn = document.getElementById('spExpX');
+  const expYIn = document.getElementById('spExpY');
+  const baseSizeIn = document.getElementById('spBaseSize');
+  const outWIn = document.getElementById('spOutW');
+  const outHIn = document.getElementById('spOutH');
+  const savePath = document.getElementById('spSavePath');
+  const statusEl = document.getElementById('spStatus');
+  const dropOverlay = document.getElementById('dropOverlay');
+
+  const TAURI = (window.__TAURI__ && window.__TAURI__.core) ? window.__TAURI__.core : null;
+
+  // Same key as image mode so both tabs share the save directory.
+  const SAVE_PATH_KEY = 'imagecut.savePath';
+  savePath.value = localStorage.getItem(SAVE_PATH_KEY) || '';
+  const persistPath = () => localStorage.setItem(SAVE_PATH_KEY, savePath.value);
+  savePath.addEventListener('change', persistPath);
+  savePath.addEventListener('blur', persistPath);
+
+  // State — no image resizing here: the canvas is always the sheet's natural size.
+  let img = null;
+  let rows = 1, cols = 1;
+  let padX = 0, padY = 0;      // per-sprite, centered: trims both sides equally
+  let expX = 0, expY = 0;      // per-sprite, centered: transparent margin added per side
+  let drag = null;             // 'v' | 'h' guide drag
+  let lastMouse = null;        // canvas coords while dragging a guide
+  let hover = null;            // canvas coords while hovering (size popup)
+  let selMode = false;
+  let selection = [];          // cell keys "r,c" in click order
+
+  function setStatus(m) { statusEl.textContent = m; }
+  const cellKey = (r, c) => `${r},${c}`;
+
+  // -------- Geometry --------
+
+  function cellRect(r, c) {
+    const x0 = Math.round(c * img.naturalWidth / cols);
+    const x1 = Math.round((c + 1) * img.naturalWidth / cols);
+    const y0 = Math.round(r * img.naturalHeight / rows);
+    const y1 = Math.round((r + 1) * img.naturalHeight / rows);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  function maxPadX() { return img ? Math.max(0, Math.floor((Math.floor(img.naturalWidth / cols) - 1) / 2)) : 0; }
+  function maxPadY() { return img ? Math.max(0, Math.floor((Math.floor(img.naturalHeight / rows) - 1) / 2)) : 0; }
+  // Sprite = cell shrunk toward its own center by the padding.
+  function spriteRect(r, c) {
+    const cell = cellRect(r, c);
+    const px = Math.min(padX, Math.floor((cell.w - 1) / 2));
+    const py = Math.min(padY, Math.floor((cell.h - 1) / 2));
+    return { x: cell.x + px, y: cell.y + py, w: cell.w - px * 2, h: cell.h - py * 2 };
+  }
+  // Preview coords: the canvas shows the export layout, so each cell is
+  // shifted right/down by the expansion margins of the cells before it
+  // (plus its own leading margin).
+  function prevCellRect(r, c) {
+    const cell = cellRect(r, c);
+    return {
+      x: cell.x + (2 * c + 1) * expX,
+      y: cell.y + (2 * r + 1) * expY,
+      w: cell.w, h: cell.h,
+    };
+  }
+  function prevSpriteRect(r, c) {
+    const cell = cellRect(r, c);
+    const p = prevCellRect(r, c);
+    const sp = spriteRect(r, c);
+    return { x: p.x + (sp.x - cell.x), y: p.y + (sp.y - cell.y), w: sp.w, h: sp.h };
+  }
+
+  // Final exported size of one sprite = crop + transparent expansion
+  function outSize(sp) { return { w: sp.w + expX * 2, h: sp.h + expY * 2 }; }
+  // Final exported size of the whole sheet (grid arrangement)
+  function totalOutSize() {
+    let w = 0, h = 0;
+    for (let c = 0; c < cols; c++) w += spriteRect(0, c).w + expX * 2;
+    for (let r = 0; r < rows; r++) h += spriteRect(r, 0).h + expY * 2;
+    return { w, h };
+  }
+
+  // Preview coords → cell; null when the point falls in a checkerboard gap.
+  function cellAt(x, y) {
+    if (!img) return null;
+    let hitC = null, hitR = null;
+    for (let c = 0; c < cols; c++) {
+      const p = prevCellRect(0, c);
+      if (x >= p.x && x < p.x + p.w) { hitC = c; break; }
+    }
+    if (hitC === null) return null;
+    for (let r = 0; r < rows; r++) {
+      const p = prevCellRect(r, 0);
+      if (y >= p.y && y < p.y + p.h) { hitR = r; break; }
+    }
+    if (hitR === null) return null;
+    return { r: hitR, c: hitC };
+  }
+
+  // Canvas px per CSS px — scales hit areas / line widths so they stay usable
+  // when a large sheet is displayed shrunk.
+  function viewScale() {
+    const rect = canvas.getBoundingClientRect();
+    return rect.width > 0 ? canvas.width / rect.width : 1;
+  }
+  function canvasCoords(ev) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (ev.clientX - rect.left) * (canvas.width / rect.width),
+      y: (ev.clientY - rect.top) * (canvas.height / rect.height),
+    };
+  }
+
+  // -------- UI sync --------
+
+  function syncPadInputs() { padXIn.value = padX; padYIn.value = padY; }
+  function syncExpInputs() { expXIn.value = expX; expYIn.value = expY; }
+
+  function clearSelection() {
+    selection = [];
+    updateButtons();
+  }
+
+  function updateButtons() {
+    btnSelMode.classList.toggle('active', selMode);
+    btnSelClear.disabled = selection.length === 0;
+    btnSaveStrip.disabled = selection.length === 0;
+    const canSave = !!img;
+    btnSaveSheet.disabled = !canSave;
+    btnSaveEach.disabled = !canSave;
+    if (!canSave) btnSaveStrip.disabled = true;
+  }
+
+  function updateStatus() {
+    if (!img) {
+      setStatus('스프라이트 시트 이미지를 열어주세요');
+      baseSizeIn.value = '-';
+      outWIn.value = '';
+      outHIn.value = '';
+      return;
+    }
+    const cell = cellRect(0, 0);
+    const sp = spriteRect(0, 0);
+    const out = outSize(sp);
+    const tot = totalOutSize();
+    baseSizeIn.value = `${cell.w} × ${cell.h}`;
+    // Don't clobber the field the user is currently typing in
+    if (document.activeElement !== outWIn) outWIn.value = out.w;
+    if (document.activeElement !== outHIn) outHIn.value = out.h;
+    let m = `${img.naturalWidth}×${img.naturalHeight} · ${rows}행 ${cols}열 · 셀 ${cell.w}×${cell.h} · 스프라이트 ${out.w}×${out.h} · 전체 ${tot.w}×${tot.h}`;
+    if (selMode) m += ` · 선택 ${selection.length}개`;
+    setStatus(m);
+  }
+
+  // -------- Draw --------
+
+  function draw() {
+    if (!img) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#666';
+      ctx.font = '16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('이미지 열기 또는 드래그&드롭', canvas.width / 2, canvas.height / 2);
+      return;
+    }
+    // Preview = export layout: cells drift apart by the expansion margins,
+    // and the added transparent area shows as a checkerboard.
+    const CW = img.naturalWidth + 2 * cols * expX;
+    const CH = img.naturalHeight + 2 * rows * expY;
+    if (canvas.width !== CW) canvas.width = CW;
+    if (canvas.height !== CH) canvas.height = CH;
+    const k = viewScale();
+
+    if (expX > 0 || expY > 0) {
+      ctx.fillStyle = checkerPattern(k);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // Cell contents on black (dimmed trim areas still visible for context)
+    ctx.fillStyle = '#000';
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cell = cellRect(r, c), p = prevCellRect(r, c);
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.drawImage(img, cell.x, cell.y, cell.w, cell.h, p.x, p.y, p.w, p.h);
+      }
+    }
+
+    // Dim the padding trims (area between cell edge and sprite rect)
+    if (padX > 0 || padY > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cell = prevCellRect(r, c), sp = prevSpriteRect(r, c);
+          if (sp.y > cell.y)                 ctx.fillRect(cell.x, cell.y, cell.w, sp.y - cell.y);
+          if (sp.y + sp.h < cell.y + cell.h) ctx.fillRect(cell.x, sp.y + sp.h, cell.w, (cell.y + cell.h) - (sp.y + sp.h));
+          if (sp.x > cell.x)                 ctx.fillRect(cell.x, sp.y, sp.x - cell.x, sp.h);
+          if (sp.x + sp.w < cell.x + cell.w) ctx.fillRect(sp.x + sp.w, sp.y, (cell.x + cell.w) - (sp.x + sp.w), sp.h);
+        }
+      }
+      // Sprite outlines
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = Math.max(1, k);
+      ctx.setLineDash([4 * k, 3 * k]);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const sp = prevSpriteRect(r, c);
+          ctx.strokeRect(sp.x + 0.5, sp.y + 0.5, sp.w - 1, sp.h - 1);
+        }
+      }
+      ctx.setLineDash([]);
+    }
+
+    // Cell borders (fall back to a plain grid look when there are no gaps)
+    ctx.strokeStyle = 'rgba(74,163,255,0.9)';
+    ctx.lineWidth = Math.max(1, k);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const p = prevCellRect(r, c);
+        ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
+      }
+    }
+
+    // Selection badges (click order)
+    for (let i = 0; i < selection.length; i++) {
+      const [r, c] = selection[i].split(',').map(Number);
+      if (r >= rows || c >= cols) continue;
+      const sp = prevSpriteRect(r, c);
+      ctx.save();
+      ctx.strokeStyle = '#4aa3ff';
+      ctx.lineWidth = Math.max(2, 2 * k);
+      ctx.strokeRect(sp.x + 1, sp.y + 1, sp.w - 2, sp.h - 2);
+      const R = 14 * k;
+      const bx = sp.x + sp.w / 2, by = sp.y + sp.h / 2;
+      ctx.beginPath();
+      ctx.arc(bx, by, R, 0, Math.PI * 2);
+      ctx.fillStyle = '#4aa3ff';
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = Math.max(1.5, 1.5 * k);
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${Math.round(14 * k)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), bx, by);
+      ctx.restore();
+    }
+
+    // Padding guides — first cell (0,0) only: left(vertical) / top(horizontal)
+    const cell0 = prevCellRect(0, 0);
+    const sp0 = prevSpriteRect(0, 0);
+    ctx.save();
+    ctx.strokeStyle = '#ffb84a';
+    ctx.lineWidth = Math.max(2, 2 * k);
+    ctx.beginPath();
+    ctx.moveTo(sp0.x + 0.5, cell0.y);
+    ctx.lineTo(sp0.x + 0.5, cell0.y + cell0.h);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cell0.x, sp0.y + 0.5);
+    ctx.lineTo(cell0.x + cell0.w, sp0.y + 0.5);
+    ctx.stroke();
+    // Grab tabs at the middle of each guide
+    ctx.fillStyle = '#ffb84a';
+    const TL = 18 * k, TT = 6 * k;
+    ctx.fillRect(sp0.x - TT / 2, cell0.y + cell0.h / 2 - TL / 2, TT, TL);
+    ctx.fillRect(cell0.x + cell0.w / 2 - TL / 2, sp0.y - TT / 2, TL, TT);
+    ctx.restore();
+
+    // Resulting sprite size — always visible (top-right), whole-sheet output
+    // size (bottom-right), plus a live label next to the cursor while a guide
+    // is being dragged.
+    const out0 = outSize(sp0);
+    const tot = totalOutSize();
+    drawChip(`스프라이트 ${out0.w}×${out0.h}`, canvas.width - 8 * k, 8 * k, 'right', k);
+    drawChip(`전체 ${tot.w}×${tot.h}`, canvas.width - 8 * k, canvas.height - 30 * k, 'right', k);
+    if (drag && lastMouse) {
+      const label = drag === 'v'
+        ? `가로 패딩 ${padX} → ${out0.w}×${out0.h}`
+        : `세로 패딩 ${padY} → ${out0.w}×${out0.h}`;
+      drawChip(label, lastMouse.x + 14 * k, lastMouse.y + 18 * k, 'left', k);
+    } else if (hover) {
+      // Hover popup: cell position + base/applied sizes under the cursor
+      const cell = cellAt(hover.x, hover.y);
+      if (cell) {
+        const cr = cellRect(cell.r, cell.c);
+        const so = outSize(spriteRect(cell.r, cell.c));
+        const label = padX > 0 || padY > 0 || expX > 0 || expY > 0
+          ? `${cell.r + 1}행 ${cell.c + 1}열 · 셀 ${cr.w}×${cr.h} → ${so.w}×${so.h}`
+          : `${cell.r + 1}행 ${cell.c + 1}열 · 셀 ${cr.w}×${cr.h}`;
+        drawChip(label, hover.x + 14 * k, hover.y + 18 * k, 'left', k);
+      }
+    }
+  }
+
+  // Transparency checkerboard for the expansion margins
+  function checkerPattern(k) {
+    const s = Math.max(6, Math.round(7 * k));
+    const p = document.createElement('canvas');
+    p.width = p.height = s * 2;
+    const pc = p.getContext('2d');
+    pc.fillStyle = '#2b2b2b';
+    pc.fillRect(0, 0, s * 2, s * 2);
+    pc.fillStyle = '#454545';
+    pc.fillRect(0, 0, s, s);
+    pc.fillRect(s, s, s, s);
+    return ctx.createPattern(p, 'repeat');
+  }
+
+  // Small rounded label drawn on the canvas; scales with the view so it stays
+  // readable when a large sheet is displayed shrunk.
+  function drawChip(text, x, y, align, k) {
+    ctx.save();
+    const fs = Math.round(13 * k);
+    ctx.font = `bold ${fs}px sans-serif`;
+    const padH = 7 * k, padV = 5 * k;
+    const tw = ctx.measureText(text).width;
+    const w = tw + padH * 2, h = fs + padV * 2;
+    let bx = align === 'right' ? x - w : x;
+    let by = y;
+    bx = Math.min(Math.max(0, bx), canvas.width - w);
+    by = Math.min(Math.max(0, by), canvas.height - h);
+    ctx.fillStyle = 'rgba(20,20,20,0.85)';
+    ctx.strokeStyle = '#4aa3ff';
+    ctx.lineWidth = Math.max(1, k);
+    const r = 5 * k;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, by, w, h, r);
+    else ctx.rect(bx, by, w, h);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + padH, by + h / 2 + k * 0.5);
+    ctx.restore();
+  }
+
+  // -------- Guides / mouse --------
+
+  function guideHit(x, y) {
+    if (!img) return null;
+    const cell0 = prevCellRect(0, 0);
+    const sp0 = prevSpriteRect(0, 0);
+    const t = 8 * viewScale();
+    const inY = y >= cell0.y - t && y <= cell0.y + cell0.h + t;
+    const inX = x >= cell0.x - t && x <= cell0.x + cell0.w + t;
+    if (inY && Math.abs(x - sp0.x) <= t) return 'v';
+    if (inX && Math.abs(y - sp0.y) <= t) return 'h';
+    return null;
+  }
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (!img) return;
+    const { x, y } = canvasCoords(e);
+    const g = guideHit(x, y);
+    if (g) { drag = g; return; }
+    if (selMode) {
+      const cell = cellAt(x, y);
+      if (!cell) return;
+      const key = cellKey(cell.r, cell.c);
+      const i = selection.indexOf(key);
+      if (i >= 0) selection.splice(i, 1);   // click again → deselect, renumber
+      else selection.push(key);
+      updateButtons();
+      updateStatus();
+      draw();
+    }
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (drag) return;
+    if (!img) { canvas.style.cursor = 'default'; return; }
+    const { x, y } = canvasCoords(e);
+    const g = guideHit(x, y);
+    canvas.style.cursor = g === 'v' ? 'ew-resize'
+                        : g === 'h' ? 'ns-resize'
+                        : selMode ? 'pointer' : 'default';
+    hover = { x, y };
+    draw();
+  });
+  canvas.addEventListener('mouseleave', () => {
+    if (!hover) return;
+    hover = null;
+    if (img) draw();
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!drag || !img) return;
+    const { x, y } = canvasCoords(e);
+    lastMouse = { x, y };
+    const cell0 = prevCellRect(0, 0);
+    if (drag === 'v') {
+      padX = Math.min(Math.max(0, Math.round(x - cell0.x)), maxPadX());
+    } else {
+      padY = Math.min(Math.max(0, Math.round(y - cell0.y)), maxPadY());
+    }
+    syncPadInputs();
+    updateStatus();
+    draw();
+  });
+  window.addEventListener('mouseup', () => {
+    if (!drag) return;
+    drag = null;
+    lastMouse = null;
+    if (img) draw();
+  });
+
+  // -------- Inputs --------
+
+  function applyGrid() {
+    const r = Math.max(1, parseInt(rowsIn.value, 10) || 1);
+    const c = Math.max(1, parseInt(colsIn.value, 10) || 1);
+    if (r === rows && c === cols) return;
+    rows = r; cols = c;
+    // Spec: changing rows/cols resets padding/expansion to 0 (and invalidates selection)
+    padX = 0; padY = 0;
+    expX = 0; expY = 0;
+    syncPadInputs();
+    syncExpInputs();
+    clearSelection();
+    updateStatus();
+    draw();
+  }
+  rowsIn.addEventListener('input', applyGrid);
+  colsIn.addEventListener('input', applyGrid);
+
+  function applyPadInputs() {
+    padX = Math.min(Math.max(0, parseInt(padXIn.value, 10) || 0), maxPadX());
+    padY = Math.min(Math.max(0, parseInt(padYIn.value, 10) || 0), maxPadY());
+    updateStatus();
+    draw();
+  }
+  padXIn.addEventListener('input', applyPadInputs);
+  padYIn.addEventListener('input', applyPadInputs);
+  // Snap the displayed value back to the clamped state when leaving the field
+  padXIn.addEventListener('change', syncPadInputs);
+  padYIn.addEventListener('change', syncPadInputs);
+
+  function applyExpInputs() {
+    expX = Math.max(0, parseInt(expXIn.value, 10) || 0);
+    expY = Math.max(0, parseInt(expYIn.value, 10) || 0);
+    updateStatus();
+    draw();
+  }
+  expXIn.addEventListener('input', applyExpInputs);
+  expYIn.addEventListener('input', applyExpInputs);
+  expXIn.addEventListener('change', syncExpInputs);
+  expYIn.addEventListener('change', syncExpInputs);
+
+  // Direct edit of the final sprite size: derive padding/expansion from the
+  // target. Target >= current crop → keep the crop, adjust expansion.
+  // Target < current crop → drop expansion, tighten padding instead.
+  // Symmetric ops can only produce sizes with the cell's parity, so the value
+  // snaps to the closest achievable size on blur.
+  function applyOutSize() {
+    if (!img) return;
+    const sp = spriteRect(0, 0);
+    const cell = cellRect(0, 0);
+    const tw = parseInt(outWIn.value, 10);
+    if (Number.isFinite(tw) && tw >= 1) {
+      if (tw >= sp.w) {
+        expX = Math.round((tw - sp.w) / 2);
+      } else {
+        expX = 0;
+        padX = Math.min(Math.floor((cell.w - tw) / 2), maxPadX());
+      }
+    }
+    const th = parseInt(outHIn.value, 10);
+    if (Number.isFinite(th) && th >= 1) {
+      if (th >= sp.h) {
+        expY = Math.round((th - sp.h) / 2);
+      } else {
+        expY = 0;
+        padY = Math.min(Math.floor((cell.h - th) / 2), maxPadY());
+      }
+    }
+    syncPadInputs();
+    syncExpInputs();
+    updateStatus();
+    draw();
+  }
+  function snapOutInputs() {
+    if (!img) return;
+    const out = outSize(spriteRect(0, 0));
+    outWIn.value = out.w;
+    outHIn.value = out.h;
+  }
+  // Apply only on Enter/blur — applying per keystroke would treat partial
+  // numbers ("3" while typing "384") as targets and wreck the padding.
+  function onOutChange() { applyOutSize(); snapOutInputs(); }
+  outWIn.addEventListener('change', onOutChange);
+  outHIn.addEventListener('change', onOutChange);
+
+  btnSelMode.addEventListener('click', () => {
+    selMode = !selMode;
+    updateButtons();
+    updateStatus();
+    draw();
+  });
+  btnSelClear.addEventListener('click', () => {
+    clearSelection();
+    updateStatus();
+    draw();
+  });
+
+  // -------- Load --------
+
+  btnLoad.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async (e) => {
+    const f = (e.target.files || [])[0];
+    if (f) await loadSprite(f);
+    fileInput.value = '';
+  });
+
+  async function loadSprite(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      img = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = rej;
+        im.src = url;
+      });
+    } catch {
+      setStatus('이미지를 열 수 없습니다');
+      return;
+    }
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    padX = 0; padY = 0;
+    expX = 0; expY = 0;
+    syncPadInputs();
+    syncExpInputs();
+    clearSelection();
+    updateButtons();
+    updateStatus();
+    draw();
+  }
+
+  // Sprite-tab drag & drop (image tab has its own, gated by activeTab)
+  let dragDepth = 0;
+  function isFileDrag(e) {
+    return window.activeTab === 'sprite' &&
+      e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  }
+  window.addEventListener('dragenter', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    dropOverlay.classList.add('active');
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!isFileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropOverlay.classList.remove('active');
+  });
+  window.addEventListener('drop', async (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dropOverlay.classList.remove('active');
+    const f = [...(e.dataTransfer.files || [])].find(f => f.type.startsWith('image/'));
+    if (!f) { setStatus('이미지 파일만 사용할 수 있습니다'); return; }
+    await loadSprite(f);
+  });
+
+  // -------- Export --------
+
+  function toBase64(bytes) {
+    let s = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(s);
+  }
+  const tsNow = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+
+  // Save one blob either through Tauri (named file in dir) or as a browser download.
+  async function saveBlob(blob, name) {
+    if (TAURI) {
+      const dir = savePath.value.trim();
+      const b64 = toBase64(new Uint8Array(await blob.arrayBuffer()));
+      const savedAt = await TAURI.invoke('save_png_named', { dir, name, dataBase64: b64 });
+      localStorage.setItem(SAVE_PATH_KEY, dir);
+      return savedAt;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(((u) => () => URL.revokeObjectURL(u))(a.href), 1000);
+    return name;
+  }
+
+  function checkSavable() {
+    if (!img) { setStatus('이미지를 먼저 열어주세요'); return false; }
+    if (TAURI && !savePath.value.trim()) { setStatus('저장 경로를 입력하세요'); return false; }
+    return true;
+  }
+
+  // Crop + centered transparent expansion
+  function cropToCanvas(sp) {
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, sp.w + expX * 2);
+    out.height = Math.max(1, sp.h + expY * 2);
+    out.getContext('2d').drawImage(img, sp.x, sp.y, sp.w, sp.h, expX, expY, sp.w, sp.h);
+    return out;
+  }
+  const toBlob = (cv) => new Promise((r) => cv.toBlob(r, 'image/png'));
+
+  // ① Whole sheet, current arrangement, padding applied
+  btnSaveSheet.addEventListener('click', async () => {
+    if (!checkSavable()) return;
+    const colWs = [], rowHs = [];
+    for (let c = 0; c < cols; c++) colWs.push(spriteRect(0, c).w + expX * 2);
+    for (let r = 0; r < rows; r++) rowHs.push(spriteRect(r, 0).h + expY * 2);
+    const out = document.createElement('canvas');
+    out.width = colWs.reduce((a, b) => a + b, 0);
+    out.height = rowHs.reduce((a, b) => a + b, 0);
+    const octx = out.getContext('2d');
+    let oy = 0;
+    for (let r = 0; r < rows; r++) {
+      let ox = 0;
+      for (let c = 0; c < cols; c++) {
+        const sp = spriteRect(r, c);
+        octx.drawImage(img, sp.x, sp.y, sp.w, sp.h, ox + expX, oy + expY, sp.w, sp.h);
+        ox += colWs[c];
+      }
+      oy += rowHs[r];
+    }
+    const blob = await toBlob(out);
+    if (!blob) { setStatus('저장 실패: 빈 이미지'); return; }
+    try {
+      const savedAt = await saveBlob(blob, `${tsNow()}_sheet.png`);
+      setStatus(`시트 저장됨 (${out.width}×${out.height}): ${savedAt}`);
+    } catch (err) {
+      setStatus(`저장 실패: ${err}`);
+    }
+  });
+
+  // ② Every sprite as its own PNG
+  btnSaveEach.addEventListener('click', async () => {
+    if (!checkSavable()) return;
+    const ts = tsNow();
+    const total = rows * cols;
+    let saved = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const blob = await toBlob(cropToCanvas(spriteRect(r, c)));
+        if (!blob) continue;
+        try {
+          await saveBlob(blob, `${ts}_${r}_${c}.png`);
+        } catch (err) {
+          setStatus(`저장 실패(${r},${c}): ${err}`);
+          return;
+        }
+        saved++;
+        setStatus(`저장 중... ${saved}/${total}`);
+      }
+    }
+    setStatus(`스프라이트 ${saved}개 개별 저장 완료`);
+  });
+
+  // ③ Selected sprites, click order, in one horizontal strip
+  btnSaveStrip.addEventListener('click', async () => {
+    if (!checkSavable()) return;
+    if (!selection.length) { setStatus('선택된 스프라이트가 없습니다'); return; }
+    const rects = selection.map(k => {
+      const [r, c] = k.split(',').map(Number);
+      return spriteRect(r, c);
+    });
+    const out = document.createElement('canvas');
+    out.width = rects.reduce((a, sp) => a + sp.w + expX * 2, 0);
+    out.height = Math.max(...rects.map(sp => sp.h)) + expY * 2;
+    const octx = out.getContext('2d');
+    let ox = 0;
+    for (const sp of rects) {
+      octx.drawImage(img, sp.x, sp.y, sp.w, sp.h, ox + expX, expY, sp.w, sp.h);
+      ox += sp.w + expX * 2;
+    }
+    const blob = await toBlob(out);
+    if (!blob) { setStatus('저장 실패: 빈 이미지'); return; }
+    try {
+      const savedAt = await saveBlob(blob, `${tsNow()}_strip.png`);
+      setStatus(`선택 ${selection.length}개 일렬 저장됨 (${out.width}×${out.height}): ${savedAt}`);
+    } catch (err) {
+      setStatus(`저장 실패: ${err}`);
+    }
+  });
+
+  // Initial paint
+  updateButtons();
+  draw();
 })();
 </script>
 </body>
