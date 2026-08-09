@@ -37,6 +37,39 @@
   .panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   .panel.hidden { display: none; }
 
+  .sp-body { flex: 1; display: flex; min-height: 0; }
+  .sp-body .stage { flex: 1; min-width: 0; }
+  .side-panel {
+    width: 280px; flex-shrink: 0;
+    background: var(--panel); border-left: 1px solid var(--border);
+    padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    overflow-y: auto;
+  }
+  .side-panel.hidden { display: none; }
+  .side-panel h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text); }
+  .side-panel label { color: var(--muted); font-size: 12px; }
+  .side-panel input[type="number"] {
+    width: 70px; background: #1a1a1a; color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 4px 6px;
+  }
+  .anim-view {
+    border: 1px solid var(--border); border-radius: 4px;
+    min-height: 200px; display: flex; align-items: center; justify-content: center;
+    padding: 8px;
+    background-color: #454545;
+    background-image:
+      linear-gradient(45deg, #2b2b2b 25%, transparent 25%),
+      linear-gradient(-45deg, #2b2b2b 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #2b2b2b 75%),
+      linear-gradient(-45deg, transparent 75%, #2b2b2b 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  }
+  #spAnimCanvas { max-width: 100%; max-height: 300px; image-rendering: pixelated; }
+  .anim-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .anim-info { font-size: 12px; color: var(--muted); }
+  .anim-hint { font-size: 11px; color: #777; line-height: 1.5; }
+
   .toolbar {
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
@@ -210,9 +243,22 @@
     </div>
   </div>
 
-  <div class="stage">
-    <div class="canvas-wrap">
-      <canvas id="spCanvas" width="512" height="320"></canvas>
+  <div class="sp-body">
+    <div class="stage">
+      <div class="canvas-wrap">
+        <canvas id="spCanvas" width="512" height="320"></canvas>
+      </div>
+    </div>
+    <div id="spSidePanel" class="side-panel hidden">
+      <h3>스프라이트 애니메이션</h3>
+      <div class="anim-view"><canvas id="spAnimCanvas" width="1" height="1"></canvas></div>
+      <div class="anim-controls">
+        <button id="spAnimPlay">⏸ 일시정지</button>
+        <label>프레임(ms)</label>
+        <input id="spAnimMs" type="number" min="10" max="5000" step="10" value="100" />
+      </div>
+      <div id="spAnimInfo" class="anim-info">선택된 프레임 없음</div>
+      <div class="anim-hint">선택 모드에서 클릭한 순서(1, 2, 3…)대로 재생됩니다. 패딩·확장이 적용된 최종 크기로 표시됩니다.</div>
     </div>
   </div>
 
@@ -1191,6 +1237,12 @@
   const savePath = document.getElementById('spSavePath');
   const statusEl = document.getElementById('spStatus');
   const dropOverlay = document.getElementById('dropOverlay');
+  const sidePanel = document.getElementById('spSidePanel');
+  const animCanvas = document.getElementById('spAnimCanvas');
+  const actx = animCanvas.getContext('2d');
+  const btnAnimPlay = document.getElementById('spAnimPlay');
+  const animMsIn = document.getElementById('spAnimMs');
+  const animInfo = document.getElementById('spAnimInfo');
 
   const TAURI = (window.__TAURI__ && window.__TAURI__.core) ? window.__TAURI__.core : null;
 
@@ -1211,6 +1263,11 @@
   let hover = null;            // canvas coords while hovering (size popup)
   let selMode = false;
   let selection = [];          // cell keys "r,c" in click order
+
+  // Animation preview (selection mode only)
+  let animTimer = null;
+  let animIdx = 0;
+  let animPlaying = true;
 
   function setStatus(m) { statusEl.textContent = m; }
   const cellKey = (r, c) => `${r},${c}`;
@@ -1299,7 +1356,9 @@
 
   function clearSelection() {
     selection = [];
+    animIdx = 0;
     updateButtons();
+    drawAnimFrame();
   }
 
   function updateButtons() {
@@ -1331,6 +1390,7 @@
     let m = `${img.naturalWidth}×${img.naturalHeight} · ${rows}행 ${cols}열 · 셀 ${cell.w}×${cell.h} · 스프라이트 ${out.w}×${out.h} · 전체 ${tot.w}×${tot.h}`;
     if (selMode) m += ` · 선택 ${selection.length}개`;
     setStatus(m);
+    drawAnimFrame(); // keep the animation preview in sync even while paused
   }
 
   // -------- Draw --------
@@ -1551,6 +1611,7 @@
       else selection.push(key);
       updateButtons();
       updateStatus();
+      drawAnimFrame();
       draw();
     }
   });
@@ -1683,12 +1744,80 @@
     selMode = !selMode;
     updateButtons();
     updateStatus();
+    updateAnimPanel();
     draw();
   });
   btnSelClear.addEventListener('click', () => {
     clearSelection();
     updateStatus();
+    drawAnimFrame();
     draw();
+  });
+
+  // -------- Animation preview (selection mode only) --------
+
+  const ANIM_MS_KEY = 'imagecut.animMs';
+  const savedMs = localStorage.getItem(ANIM_MS_KEY);
+  if (savedMs !== null) animMsIn.value = savedMs;
+
+  function animMs() {
+    const v = parseInt(animMsIn.value, 10);
+    return Number.isFinite(v) ? Math.min(Math.max(10, v), 5000) : 100;
+  }
+
+  function drawAnimFrame() {
+    if (sidePanel.classList.contains('hidden')) return;
+    const n = selection.length;
+    if (!img || !n) {
+      animCanvas.width = 1;
+      animCanvas.height = 1;
+      animInfo.textContent = '선택된 프레임 없음';
+      return;
+    }
+    animIdx = ((animIdx % n) + n) % n;
+    const [r, c] = selection[animIdx].split(',').map(Number);
+    if (r >= rows || c >= cols) { animIdx++; return; }
+    const sp = spriteRect(r, c);
+    const w = Math.max(1, sp.w + expX * 2);
+    const h = Math.max(1, sp.h + expY * 2);
+    if (animCanvas.width !== w) animCanvas.width = w;
+    if (animCanvas.height !== h) animCanvas.height = h;
+    actx.clearRect(0, 0, w, h);
+    actx.drawImage(img, sp.x, sp.y, sp.w, sp.h, expX, expY, sp.w, sp.h);
+    animInfo.textContent = `프레임 ${animIdx + 1} / ${n} · ${w}×${h} · ${animMs()}ms`;
+  }
+
+  function animTick() {
+    animIdx++;
+    drawAnimFrame();
+  }
+  function stopAnimTimer() {
+    if (animTimer !== null) { clearInterval(animTimer); animTimer = null; }
+  }
+  function startAnimTimer() {
+    stopAnimTimer();
+    animTimer = setInterval(animTick, animMs());
+  }
+
+  function updateAnimPanel() {
+    sidePanel.classList.toggle('hidden', !selMode);
+    if (selMode && animPlaying) startAnimTimer();
+    else stopAnimTimer();
+    drawAnimFrame();
+  }
+
+  btnAnimPlay.addEventListener('click', () => {
+    animPlaying = !animPlaying;
+    btnAnimPlay.textContent = animPlaying ? '⏸ 일시정지' : '▶ 재생';
+    if (animPlaying && selMode) startAnimTimer();
+    else stopAnimTimer();
+  });
+
+  animMsIn.addEventListener('change', () => {
+    animMsIn.value = animMs();
+    localStorage.setItem(ANIM_MS_KEY, animMsIn.value);
+    if (animTimer !== null) startAnimTimer();
+    drawAnimFrame();
   });
 
   // -------- Load --------
