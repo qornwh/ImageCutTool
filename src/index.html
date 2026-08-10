@@ -70,6 +70,33 @@
   .anim-info { font-size: 12px; color: var(--muted); }
   .anim-hint { font-size: 11px; color: #777; line-height: 1.5; }
 
+  .strip-list { display: flex; flex-direction: column; gap: 6px; }
+  .strip-item {
+    background: #222; border: 1px solid var(--border); border-radius: 4px;
+    padding: 6px 8px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .strip-item .row1 { display: flex; align-items: center; gap: 6px; }
+  .strip-item .idx { color: var(--accent); font-weight: 700; font-size: 12px; min-width: 18px; }
+  .strip-item input.name {
+    flex: 1; min-width: 0; background: #1a1a1a; border: 1px solid var(--border);
+    color: var(--text); border-radius: 4px; padding: 3px 6px; font-size: 12px;
+  }
+  .strip-item .row2 { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+  .strip-item input.frames {
+    width: 52px; background: #1a1a1a; border: 1px solid var(--border);
+    color: var(--text); border-radius: 4px; padding: 2px 5px; font-size: 12px;
+  }
+  .strip-item .meta { margin-right: auto; }
+  .strip-item button { padding: 2px 8px; font-size: 11px; }
+
+  .toolbar select {
+    background: #1a1a1a; color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 4px 6px; font-size: 13px;
+  }
+  .toolbar .chk { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+  .pal-grid { display: flex; flex-wrap: wrap; gap: 3px; }
+  .pal-grid .sw { width: 16px; height: 16px; border: 1px solid #111; border-radius: 2px; }
+
   .toolbar {
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
@@ -104,13 +131,13 @@
   button.active { outline: 2px solid var(--accent); }
 
   .stage {
-    flex: 1; display: flex; align-items: center; justify-content: center;
+    flex: 1; display: flex;
     overflow: auto; padding: 20px;
   }
   .canvas-wrap {
     position: relative; background: #000;
     box-shadow: 0 0 0 1px var(--border), 0 8px 30px rgba(0,0,0,0.6);
-    max-width: 100%; max-height: 100%;
+    margin: auto; /* centers when small, scrolls correctly when zoomed large */
   }
   canvas {
     display: block; cursor: default;
@@ -145,6 +172,8 @@
   <div class="tabs">
     <button id="tabImage" class="tab active">이미지 모드</button>
     <button id="tabSprite" class="tab">스프라이트 모드</button>
+    <button id="tabMerge" class="tab">합치기 모드</button>
+    <button id="tabQuant" class="tab">색상 다운</button>
   </div>
 
   <div id="panelImage" class="panel">
@@ -264,9 +293,102 @@
 
   <div class="status">
     <span id="spStatus">스프라이트 시트 이미지를 열어주세요</span>
-    <span class="hint">첫 번째 칸의 좌/상 가이드라인 드래그로 패딩 조절(중앙 기준) · 행/열 변경 시 패딩 0 리셋 · 선택 모드: 클릭 순서대로 번호 표시</span>
+    <span id="spZoomInfo"></span>
+    <span class="hint">휠: 확대/축소 · 더블클릭: 맞춤 · 가이드라인 드래그로 패딩 조절 · 행/열 변경 시 패딩 0 리셋 · 선택 모드: 클릭 순서대로 번호 표시</span>
   </div>
   </div><!-- /panelSprite -->
+
+  <div id="panelMerge" class="panel hidden">
+  <div class="toolbar">
+    <div class="group">
+      <button id="mgBtnAdd">스트립 추가</button>
+      <input id="mgFileInput" type="file" accept="image/*" multiple hidden />
+      <button id="mgBtnClear" class="danger">전체 제거</button>
+    </div>
+    <div class="group">
+      <label>저장 경로</label>
+      <input id="mgSavePath" type="text" placeholder="예: C:\Users\SSAFY\Pictures\imagecut" />
+      <button id="mgBtnSave" class="primary" title="합쳐진 PNG와 애니메이션 정보 JSON을 함께 저장">저장 (PNG + JSON)</button>
+    </div>
+  </div>
+
+  <div class="sp-body">
+    <div class="stage">
+      <div class="canvas-wrap">
+        <canvas id="mgCanvas" width="512" height="320"></canvas>
+      </div>
+    </div>
+    <div class="side-panel">
+      <h3>애니메이션 스트립</h3>
+      <div id="mgList" class="strip-list"></div>
+      <div class="anim-hint">각 스트립은 1행(왼쪽→오른쪽) 기준. 프레임 수는 가로÷세로로 자동 계산되며 직접 수정할 수 있습니다. 위에서부터 0, 1, 2… 순서로 세로로 합쳐집니다.</div>
+    </div>
+  </div>
+
+  <div class="status">
+    <span id="mgStatus">idle, walk, run 같은 1행 스프라이트 스트립들을 추가하세요</span>
+    <span id="mgZoomInfo"></span>
+    <span class="hint">휠: 확대/축소 · 더블클릭: 맞춤 · 드래그&드롭으로도 추가됨 · 저장 시 PNG와 JSON이 같은 이름으로 생성됨</span>
+  </div>
+  </div><!-- /panelMerge -->
+
+  <div id="panelQuant" class="panel hidden">
+  <div class="toolbar">
+    <div class="group">
+      <button id="qtBtnLoad">이미지 열기</button>
+      <input id="qtFileInput" type="file" accept="image/*" hidden />
+    </div>
+    <div class="group">
+      <label>색상 수</label>
+      <select id="qtColors">
+        <option value="256">256</option>
+        <option value="128">128</option>
+        <option value="64" selected>64</option>
+        <option value="32">32</option>
+        <option value="16">16</option>
+        <option value="8">8</option>
+        <option value="4">4</option>
+        <option value="2">2</option>
+      </select>
+      <label>방식</label>
+      <select id="qtMethod">
+        <option value="median" selected>미디언 컷 (평균)</option>
+        <option value="kmeans">K-평균 (고품질)</option>
+        <option value="posterize">포스터라이즈 (채널 균등)</option>
+      </select>
+      <span class="chk"><input id="qtDither" type="checkbox" /><label for="qtDither">디더링</label></span>
+      <button id="qtBtnApply" class="warn">적용</button>
+    </div>
+    <div class="group">
+      <span class="chk"><input id="qtShowOrig" type="checkbox" /><label for="qtShowOrig">원본 보기</label></span>
+    </div>
+    <div class="group">
+      <label>저장 경로</label>
+      <input id="qtSavePath" type="text" placeholder="예: C:\Users\SSAFY\Pictures\imagecut" />
+      <button id="qtBtnSave" class="primary">저장</button>
+    </div>
+  </div>
+
+  <div class="sp-body">
+    <div class="stage">
+      <div class="canvas-wrap">
+        <canvas id="qtCanvas" width="512" height="320"></canvas>
+      </div>
+    </div>
+    <div class="side-panel">
+      <h3>팔레트</h3>
+      <div id="qtPalette" class="pal-grid"></div>
+      <div id="qtInfo" class="anim-info">이미지를 열어주세요</div>
+      <div class="anim-hint">크기 변경 없이 색상 수만 줄입니다. 미디언 컷/K-평균은 이미지 색 분포에서 팔레트를 뽑고, 포스터라이즈는 채널을 균등 분할합니다. 디더링을 켜면 계조가 부드러워집니다.</div>
+    </div>
+  </div>
+
+  <div class="status">
+    <span id="qtStatus">이미지를 열어주세요</span>
+    <span id="qtZoomInfo"></span>
+    <span class="hint">휠: 확대/축소 · 더블클릭: 맞춤 · 드래그&드롭으로도 추가됨 · 옵션 변경 후 적용 버튼 · 저장은 현재 결과 기준</span>
+  </div>
+  </div><!-- /panelQuant -->
 
   <div id="dropOverlay" class="drop-overlay"><div class="label">여기로 이미지 드롭</div></div>
 
@@ -1196,21 +1318,76 @@
 <script>
 // -------- Tabs --------
 (() => {
-  const tabImage = document.getElementById('tabImage');
-  const tabSprite = document.getElementById('tabSprite');
-  const panelImage = document.getElementById('panelImage');
-  const panelSprite = document.getElementById('panelSprite');
+  const TABS = [
+    { key: 'image',  btn: document.getElementById('tabImage'),  panel: document.getElementById('panelImage') },
+    { key: 'sprite', btn: document.getElementById('tabSprite'), panel: document.getElementById('panelSprite') },
+    { key: 'merge',  btn: document.getElementById('tabMerge'),  panel: document.getElementById('panelMerge') },
+    { key: 'quant',  btn: document.getElementById('tabQuant'),  panel: document.getElementById('panelQuant') },
+  ];
   window.activeTab = 'image';
-  function selectTab(tab) {
-    window.activeTab = tab;
-    tabImage.classList.toggle('active', tab === 'image');
-    tabSprite.classList.toggle('active', tab === 'sprite');
-    panelImage.classList.toggle('hidden', tab !== 'image');
-    panelSprite.classList.toggle('hidden', tab !== 'sprite');
+  function selectTab(key) {
+    window.activeTab = key;
+    for (const t of TABS) {
+      t.btn.classList.toggle('active', t.key === key);
+      t.panel.classList.toggle('hidden', t.key !== key);
+    }
   }
-  tabImage.addEventListener('click', () => selectTab('image'));
-  tabSprite.addEventListener('click', () => selectTab('sprite'));
+  for (const t of TABS) t.btn.addEventListener('click', () => selectTab(t.key));
 })();
+
+// -------- Shared canvas zoom (wheel to zoom, dblclick to fit) --------
+// labelEl shows the current on-screen scale in the status bar.
+window.attachZoom = function (canvas, labelEl) {
+  let zoom = null; // null = fit (default CSS max-width/max-height behavior)
+  const stage = canvas.closest('.stage');
+
+  function updateLabel() {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !canvas.width) { labelEl.textContent = ''; return; }
+    const pct = Math.round((r.width / canvas.width) * 100);
+    labelEl.textContent = `배율 ${pct}%${zoom === null ? ' (맞춤)' : ''}`;
+  }
+
+  function apply() {
+    if (zoom === null) {
+      canvas.style.width = '';
+      canvas.style.height = '';
+      canvas.style.maxWidth = '';
+      canvas.style.maxHeight = '';
+    } else {
+      canvas.style.maxWidth = 'none';
+      canvas.style.maxHeight = 'none';
+      canvas.style.width = (canvas.width * zoom) + 'px';
+      canvas.style.height = (canvas.height * zoom) + 'px';
+    }
+    updateLabel();
+  }
+
+  // Redraws may change the canvas resolution (width/height attributes);
+  // reapply the explicit CSS size so the zoom level is preserved.
+  new MutationObserver(apply).observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width) return;
+    const cur = zoom === null ? rect.width / canvas.width : zoom;
+    const factor = Math.exp(-e.deltaY * (e.shiftKey ? 0.0035 : 0.0015));
+    zoom = Math.min(16, Math.max(0.05, cur * factor));
+    // remember the point under the cursor, then re-scroll to keep it there
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    apply();
+    if (stage) {
+      const nr = canvas.getBoundingClientRect();
+      stage.scrollLeft += (nr.left + px * nr.width) - e.clientX;
+      stage.scrollTop += (nr.top + py * nr.height) - e.clientY;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('dblclick', () => { zoom = null; apply(); });
+  apply();
+};
 </script>
 
 <script>
@@ -2016,6 +2193,740 @@
   // Initial paint
   updateButtons();
   draw();
+  window.attachZoom(canvas, document.getElementById('spZoomInfo'));
+})();
+</script>
+
+<script>
+// -------- Merge mode: stack 1-row strips into one sheet + JSON manifest --------
+(() => {
+  const canvas = document.getElementById('mgCanvas');
+  const ctx = canvas.getContext('2d');
+  const fileInput = document.getElementById('mgFileInput');
+  const btnAdd = document.getElementById('mgBtnAdd');
+  const btnClear = document.getElementById('mgBtnClear');
+  const btnSave = document.getElementById('mgBtnSave');
+  const savePath = document.getElementById('mgSavePath');
+  const listEl = document.getElementById('mgList');
+  const statusEl = document.getElementById('mgStatus');
+  const dropOverlay = document.getElementById('dropOverlay');
+
+  const TAURI = (window.__TAURI__ && window.__TAURI__.core) ? window.__TAURI__.core : null;
+  const SAVE_PATH_KEY = 'imagecut.savePath';
+  savePath.value = localStorage.getItem(SAVE_PATH_KEY) || '';
+  const persistPath = () => localStorage.setItem(SAVE_PATH_KEY, savePath.value);
+  savePath.addEventListener('change', persistPath);
+  savePath.addEventListener('blur', persistPath);
+
+  // strips[i] = { id, name, img, w, h, frames } — stacked top-to-bottom in order
+  const strips = [];
+  let nextId = 1;
+
+  function setStatus(m) { statusEl.textContent = m; }
+  function sheetSize() {
+    return {
+      w: strips.reduce((a, s) => Math.max(a, s.w), 0),
+      h: strips.reduce((a, s) => a + s.h, 0),
+    };
+  }
+  function autoFrames(w, h) {
+    if (h <= 0) return 1;
+    return h > 0 && w % h === 0 ? Math.max(1, w / h) : Math.max(1, Math.round(w / h));
+  }
+
+  function viewScale() {
+    const r = canvas.getBoundingClientRect();
+    return r.width > 0 ? canvas.width / r.width : 1;
+  }
+
+  function checkerPattern(k) {
+    const s = Math.max(6, Math.round(7 * k));
+    const p = document.createElement('canvas');
+    p.width = p.height = s * 2;
+    const pc = p.getContext('2d');
+    pc.fillStyle = '#2b2b2b';
+    pc.fillRect(0, 0, s * 2, s * 2);
+    pc.fillStyle = '#454545';
+    pc.fillRect(0, 0, s, s);
+    pc.fillRect(s, s, s, s);
+    return ctx.createPattern(p, 'repeat');
+  }
+
+  function draw() {
+    if (!strips.length) {
+      canvas.width = 512;
+      canvas.height = 320;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#666';
+      ctx.font = '16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('스트립 추가 또는 드래그&드롭', canvas.width / 2, canvas.height / 2);
+      return;
+    }
+    const { w: W, h: H } = sheetSize();
+    if (canvas.width !== W) canvas.width = W;
+    if (canvas.height !== H) canvas.height = H;
+    const k = viewScale();
+    // Transparent (unused) area shows as checkerboard, like the export
+    ctx.fillStyle = checkerPattern(k);
+    ctx.fillRect(0, 0, W, H);
+
+    let y = 0;
+    for (let i = 0; i < strips.length; i++) {
+      const s = strips[i];
+      ctx.drawImage(s.img, 0, y);
+
+      // frame separators
+      ctx.strokeStyle = 'rgba(74,163,255,0.9)';
+      ctx.lineWidth = Math.max(1, k);
+      for (let f = 1; f < s.frames; f++) {
+        const x = Math.round(f * s.w / s.frames);
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, y);
+        ctx.lineTo(x + 0.5, y + s.h);
+        ctx.stroke();
+      }
+      // strip boundary
+      ctx.strokeStyle = 'rgba(255,184,74,0.9)';
+      ctx.strokeRect(0.5, y + 0.5, s.w - 1, s.h - 1);
+
+      // index badge
+      const fs = Math.round(13 * k);
+      ctx.font = `bold ${fs}px sans-serif`;
+      const label = ` ${i}  ${s.name} `;
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = 'rgba(20,20,20,0.8)';
+      ctx.fillRect(0, y, tw, fs + 8 * k);
+      ctx.fillStyle = '#ffb84a';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, y + (fs + 8 * k) / 2);
+
+      y += s.h;
+    }
+  }
+
+  function renderList() {
+    listEl.textContent = '';
+    strips.forEach((s, i) => {
+      const item = document.createElement('div');
+      item.className = 'strip-item';
+
+      const row1 = document.createElement('div');
+      row1.className = 'row1';
+      const idx = document.createElement('span');
+      idx.className = 'idx';
+      idx.textContent = String(i);
+      const name = document.createElement('input');
+      name.className = 'name';
+      name.value = s.name;
+      name.title = '애니메이션 이름 (JSON에 기록됨)';
+      name.addEventListener('input', () => { s.name = name.value; draw(); });
+      row1.append(idx, name);
+
+      const row2 = document.createElement('div');
+      row2.className = 'row2';
+      const meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = `${s.w}×${s.h}`;
+      const frames = document.createElement('input');
+      frames.className = 'frames';
+      frames.type = 'number';
+      frames.min = '1';
+      frames.value = s.frames;
+      frames.title = '프레임 수';
+      frames.addEventListener('input', () => {
+        const v = parseInt(frames.value, 10);
+        if (Number.isFinite(v) && v >= 1) { s.frames = v; draw(); updateStatus(); }
+      });
+      const up = document.createElement('button');
+      up.textContent = '↑';
+      up.title = '위로';
+      up.disabled = i === 0;
+      up.addEventListener('click', () => {
+        [strips[i - 1], strips[i]] = [strips[i], strips[i - 1]];
+        refresh();
+      });
+      const down = document.createElement('button');
+      down.textContent = '↓';
+      down.title = '아래로';
+      down.disabled = i === strips.length - 1;
+      down.addEventListener('click', () => {
+        [strips[i], strips[i + 1]] = [strips[i + 1], strips[i]];
+        refresh();
+      });
+      const del = document.createElement('button');
+      del.textContent = '✕';
+      del.title = '제거';
+      del.addEventListener('click', () => {
+        strips.splice(i, 1);
+        refresh();
+      });
+      row2.append(meta, document.createTextNode('프레임'), frames, up, down, del);
+
+      item.append(row1, row2);
+      listEl.append(item);
+    });
+  }
+
+  function updateStatus() {
+    if (!strips.length) {
+      setStatus('idle, walk, run 같은 1행 스프라이트 스트립들을 추가하세요');
+      return;
+    }
+    const { w, h } = sheetSize();
+    const total = strips.reduce((a, s) => a + s.frames, 0);
+    setStatus(`스트립 ${strips.length}개 · 프레임 ${total}개 · 전체 ${w}×${h}`);
+  }
+
+  function refresh() {
+    renderList();
+    updateStatus();
+    draw();
+  }
+
+  // -------- Add files --------
+
+  btnAdd.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async (e) => {
+    const files = [...(e.target.files || [])];
+    for (const f of files) await addFile(f);
+    fileInput.value = '';
+    refresh();
+  });
+  btnClear.addEventListener('click', () => {
+    if (!strips.length) return;
+    strips.length = 0;
+    refresh();
+  });
+
+  async function addFile(file) {
+    const url = URL.createObjectURL(file);
+    let img;
+    try {
+      img = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = rej;
+        im.src = url;
+      });
+    } catch {
+      setStatus(`이미지를 열 수 없습니다: ${file.name}`);
+      return;
+    }
+    const w = img.naturalWidth, h = img.naturalHeight;
+    strips.push({
+      id: nextId++,
+      name: file.name.replace(/\.[^.]+$/, ''),
+      img, w, h,
+      frames: autoFrames(w, h),
+    });
+  }
+
+  // Merge-tab drag & drop
+  let dragDepth = 0;
+  function isFileDrag(e) {
+    return window.activeTab === 'merge' &&
+      e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  }
+  window.addEventListener('dragenter', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    dropOverlay.classList.add('active');
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!isFileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropOverlay.classList.remove('active');
+  });
+  window.addEventListener('drop', async (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dropOverlay.classList.remove('active');
+    const files = [...(e.dataTransfer.files || [])].filter(f => f.type.startsWith('image/'));
+    if (!files.length) { setStatus('이미지 파일만 추가됩니다'); return; }
+    for (const f of files) await addFile(f);
+    refresh();
+  });
+
+  // -------- Save (PNG + JSON) --------
+
+  function toBase64(bytes) {
+    let s = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(s);
+  }
+  const tsNow = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+
+  btnSave.addEventListener('click', async () => {
+    if (!strips.length) { setStatus('스트립을 먼저 추가하세요'); return; }
+    const dir = savePath.value.trim();
+    if (TAURI && !dir) { setStatus('저장 경로를 입력하세요'); return; }
+
+    // Clean render (no overlay lines) for export
+    const { w: W, h: H } = sheetSize();
+    const out = document.createElement('canvas');
+    out.width = W;
+    out.height = H;
+    const octx = out.getContext('2d');
+    let y = 0;
+    const animations = [];
+    for (let i = 0; i < strips.length; i++) {
+      const s = strips[i];
+      octx.drawImage(s.img, 0, y);
+      animations.push({
+        index: i,
+        name: s.name,
+        x: 0,
+        y,
+        width: s.w,
+        height: s.h,
+        frames: s.frames,
+        frameWidth: Math.round(s.w / s.frames),
+        frameHeight: s.h,
+      });
+      y += s.h;
+    }
+
+    const base = `${tsNow()}_atlas`;
+    const pngName = `${base}.png`;
+    const jsonName = `${base}.json`;
+    const manifest = {
+      image: pngName,   // relative path: JSON sits next to the PNG
+      width: W,
+      height: H,
+      animations,
+    };
+    const jsonText = JSON.stringify(manifest, null, 2);
+
+    const blob = await new Promise((r) => out.toBlob(r, 'image/png'));
+    if (!blob) { setStatus('저장 실패: 빈 이미지'); return; }
+
+    if (TAURI) {
+      try {
+        const b64 = toBase64(new Uint8Array(await blob.arrayBuffer()));
+        const savedAt = await TAURI.invoke('save_png_named', { dir, name: pngName, dataBase64: b64 });
+        await TAURI.invoke('save_text_named', { dir, name: jsonName, content: jsonText });
+        localStorage.setItem(SAVE_PATH_KEY, dir);
+        setStatus(`저장됨 (${W}×${H} + JSON): ${savedAt}`);
+      } catch (err) {
+        setStatus(`저장 실패: ${err}`);
+      }
+    } else {
+      const dl = (href, name) => {
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 1000);
+      };
+      dl(URL.createObjectURL(blob), pngName);
+      dl(URL.createObjectURL(new Blob([jsonText], { type: 'application/json' })), jsonName);
+      setStatus(`다운로드: ${pngName}, ${jsonName}`);
+    }
+  });
+
+  // Initial paint
+  refresh();
+  window.attachZoom(canvas, document.getElementById('mgZoomInfo'));
+})();
+</script>
+
+<script>
+// -------- Color quantization ("색상 다운") --------
+(() => {
+  const canvas = document.getElementById('qtCanvas');
+  const ctx = canvas.getContext('2d');
+  const fileInput = document.getElementById('qtFileInput');
+  const btnLoad = document.getElementById('qtBtnLoad');
+  const btnApply = document.getElementById('qtBtnApply');
+  const btnSave = document.getElementById('qtBtnSave');
+  const colorsSel = document.getElementById('qtColors');
+  const methodSel = document.getElementById('qtMethod');
+  const ditherChk = document.getElementById('qtDither');
+  const showOrigChk = document.getElementById('qtShowOrig');
+  const savePath = document.getElementById('qtSavePath');
+  const paletteEl = document.getElementById('qtPalette');
+  const infoEl = document.getElementById('qtInfo');
+  const statusEl = document.getElementById('qtStatus');
+  const dropOverlay = document.getElementById('dropOverlay');
+
+  const TAURI = (window.__TAURI__ && window.__TAURI__.core) ? window.__TAURI__.core : null;
+  const SAVE_PATH_KEY = 'imagecut.savePath';
+  savePath.value = localStorage.getItem(SAVE_PATH_KEY) || '';
+  const persistPath = () => localStorage.setItem(SAVE_PATH_KEY, savePath.value);
+  savePath.addEventListener('change', persistPath);
+  savePath.addEventListener('blur', persistPath);
+
+  let img = null;
+  let srcData = null;       // original ImageData
+  let outData = null;       // quantized ImageData
+  let origColors = 0;
+  let resultColors = 0;
+
+  function setStatus(m) { statusEl.textContent = m; }
+
+  function countColors(data) {
+    const set = new Set();
+    for (let o = 0; o < data.length; o += 4) {
+      if (data[o + 3] < 8) continue;
+      set.add((data[o] << 16) | (data[o + 1] << 8) | data[o + 2]);
+      if (set.size > 1000000) break;
+    }
+    return set.size;
+  }
+
+  // -------- Palette building --------
+
+  function samplePixels(data, cap) {
+    const total = data.length / 4;
+    const step = Math.max(1, Math.floor(total / cap));
+    const px = [];
+    for (let i = 0; i < total; i += step) {
+      const o = i * 4;
+      if (data[o + 3] < 8) continue;
+      px.push([data[o], data[o + 1], data[o + 2]]);
+    }
+    return px;
+  }
+
+  function medianCutPalette(px, n) {
+    let boxes = [px];
+    while (boxes.length < n) {
+      let bi = -1, bc = 0, br = -1;
+      for (let i = 0; i < boxes.length; i++) {
+        const b = boxes[i];
+        if (b.length < 2) continue;
+        for (let ch = 0; ch < 3; ch++) {
+          let mn = 255, mx = 0;
+          for (const p of b) {
+            const v = p[ch];
+            if (v < mn) mn = v;
+            if (v > mx) mx = v;
+          }
+          if (mx - mn > br) { br = mx - mn; bi = i; bc = ch; }
+        }
+      }
+      if (bi < 0 || br <= 0) break;   // no box can be split further
+      const b = boxes[bi];
+      b.sort((a, z) => a[bc] - z[bc]);
+      const mid = b.length >> 1;
+      boxes.splice(bi, 1, b.slice(0, mid), b.slice(mid));
+    }
+    return boxes.map(b => {
+      let r = 0, g = 0, bl = 0;
+      for (const p of b) { r += p[0]; g += p[1]; bl += p[2]; }
+      const c = b.length || 1;
+      return [Math.round(r / c), Math.round(g / c), Math.round(bl / c)];
+    });
+  }
+
+  function kmeansRefine(px, pal, iters) {
+    const k = pal.length;
+    const cent = pal.map(c => [...c]);
+    for (let it = 0; it < iters; it++) {
+      const sum = Array.from({ length: k }, () => [0, 0, 0, 0]);
+      for (const p of px) {
+        let bi = 0, bd = Infinity;
+        for (let i = 0; i < k; i++) {
+          const c = cent[i];
+          const dr = p[0] - c[0], dg = p[1] - c[1], db = p[2] - c[2];
+          const d = dr * dr + dg * dg + db * db;
+          if (d < bd) { bd = d; bi = i; }
+        }
+        const s = sum[bi];
+        s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++;
+      }
+      let changed = false;
+      for (let i = 0; i < k; i++) {
+        if (!sum[i][3]) continue;
+        const nr = Math.round(sum[i][0] / sum[i][3]);
+        const ng = Math.round(sum[i][1] / sum[i][3]);
+        const nb = Math.round(sum[i][2] / sum[i][3]);
+        if (nr !== cent[i][0] || ng !== cent[i][1] || nb !== cent[i][2]) {
+          cent[i] = [nr, ng, nb];
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+    return cent;
+  }
+
+  // -------- Quantize --------
+
+  function quantize() {
+    const n = parseInt(colorsSel.value, 10);
+    const method = methodSel.value;
+    const dither = ditherChk.checked;
+    const w = srcData.width, h = srcData.height;
+    const src = srcData.data;
+
+    let nearest, palette = null;
+    if (method === 'posterize') {
+      // levels per channel so that L^3 is close to n
+      const L = Math.max(2, Math.round(Math.cbrt(n)));
+      const q = (v) => Math.round(Math.round(v / 255 * (L - 1)) / (L - 1) * 255);
+      nearest = (r, g, b) => [q(r), q(g), q(b)];
+    } else {
+      const px = samplePixels(src, method === 'kmeans' ? 32768 : 65536);
+      palette = medianCutPalette(px, n);
+      if (method === 'kmeans') palette = kmeansRefine(px, palette, 6);
+      const cache = new Map();
+      nearest = (r, g, b) => {
+        const key = (r << 16) | (g << 8) | b;
+        let hit = cache.get(key);
+        if (hit) return hit;
+        let bi = 0, bd = Infinity;
+        for (let i = 0; i < palette.length; i++) {
+          const c = palette[i];
+          const dr = r - c[0], dg = g - c[1], db = b - c[2];
+          const d = dr * dr + dg * dg + db * db;
+          if (d < bd) { bd = d; bi = i; }
+        }
+        hit = palette[bi];
+        cache.set(key, hit);
+        return hit;
+      };
+    }
+
+    const out = new ImageData(w, h);
+    const od = out.data;
+    // Float working copy for Floyd–Steinberg error diffusion
+    const work = dither ? Float32Array.from(src) : src;
+    const clamp8 = (v) => v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const o = (y * w + x) * 4;
+        const a = src[o + 3];
+        if (a < 8) { od[o + 3] = a; continue; }
+        const r = clamp8(work[o]), g = clamp8(work[o + 1]), b = clamp8(work[o + 2]);
+        const [pr, pg, pb] = nearest(r, g, b);
+        od[o] = pr; od[o + 1] = pg; od[o + 2] = pb; od[o + 3] = a;
+        if (dither) {
+          const er = r - pr, eg = g - pg, eb = b - pb;
+          const spread = (dx, dy, f) => {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || nx >= w || ny >= h) return;
+            const no = (ny * w + nx) * 4;
+            work[no]     += er * f;
+            work[no + 1] += eg * f;
+            work[no + 2] += eb * f;
+          };
+          spread(1, 0, 7 / 16);
+          spread(-1, 1, 3 / 16);
+          spread(0, 1, 5 / 16);
+          spread(1, 1, 1 / 16);
+        }
+      }
+    }
+    outData = out;
+    resultColors = countColors(od);
+    renderPalette(palette);
+  }
+
+  // -------- UI --------
+
+  function renderPalette(palette) {
+    paletteEl.textContent = '';
+    let colors = palette;
+    if (!colors) {
+      // posterize: collect actual output colors (max 256 swatches)
+      const set = new Set();
+      const d = outData.data;
+      for (let o = 0; o < d.length && set.size <= 256; o += 4) {
+        if (d[o + 3] < 8) continue;
+        set.add((d[o] << 16) | (d[o + 1] << 8) | d[o + 2]);
+      }
+      colors = [...set].slice(0, 256).map(v => [(v >> 16) & 255, (v >> 8) & 255, v & 255]);
+    }
+    for (const [r, g, b] of colors) {
+      const sw = document.createElement('div');
+      sw.className = 'sw';
+      sw.style.background = `rgb(${r},${g},${b})`;
+      sw.title = `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+      paletteEl.append(sw);
+    }
+    infoEl.textContent = `원본 ${origColors.toLocaleString()}색 → 결과 ${resultColors.toLocaleString()}색`;
+  }
+
+  function draw() {
+    if (!img) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#666';
+      ctx.font = '16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('이미지 열기 또는 드래그&드롭', canvas.width / 2, canvas.height / 2);
+      return;
+    }
+    const view = (showOrigChk.checked || !outData) ? srcData : outData;
+    ctx.putImageData(view, 0, 0);
+  }
+
+  function updateStatus() {
+    if (!img) { setStatus('이미지를 열어주세요'); return; }
+    const method = { median: '미디언 컷', kmeans: 'K-평균', posterize: '포스터라이즈' }[methodSel.value];
+    const parts = [`${srcData.width}×${srcData.height}`, `원본 ${origColors.toLocaleString()}색`];
+    if (outData) {
+      parts.push(`→ ${resultColors.toLocaleString()}색`);
+      parts.push(`${method}${ditherChk.checked ? ' + 디더링' : ''}`);
+    }
+    if (showOrigChk.checked) parts.push('(원본 표시 중)');
+    setStatus(parts.join(' · '));
+  }
+
+  function apply() {
+    if (!img) { setStatus('이미지를 먼저 열어주세요'); return; }
+    setStatus('변환 중...');
+    // let the status paint before the synchronous crunch
+    setTimeout(() => {
+      quantize();
+      showOrigChk.checked = false;
+      updateStatus();
+      draw();
+    }, 20);
+  }
+
+  btnApply.addEventListener('click', apply);
+  showOrigChk.addEventListener('change', () => { updateStatus(); draw(); });
+
+  // -------- Load --------
+
+  btnLoad.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async (e) => {
+    const f = (e.target.files || [])[0];
+    if (f) await loadFile(f);
+    fileInput.value = '';
+  });
+
+  async function loadFile(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      img = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = rej;
+        im.src = url;
+      });
+    } catch {
+      setStatus('이미지를 열 수 없습니다');
+      return;
+    }
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const off = document.createElement('canvas');
+    off.width = img.naturalWidth;
+    off.height = img.naturalHeight;
+    const octx = off.getContext('2d');
+    octx.drawImage(img, 0, 0);
+    srcData = octx.getImageData(0, 0, off.width, off.height);
+    outData = null;
+    origColors = countColors(srcData.data);
+    resultColors = 0;
+    paletteEl.textContent = '';
+    infoEl.textContent = `원본 ${origColors.toLocaleString()}색`;
+    showOrigChk.checked = false;
+    updateStatus();
+    draw();
+    apply();   // quantize immediately with current settings
+  }
+
+  // Quant-tab drag & drop
+  let dragDepth = 0;
+  function isFileDrag(e) {
+    return window.activeTab === 'quant' &&
+      e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  }
+  window.addEventListener('dragenter', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    dropOverlay.classList.add('active');
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!isFileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropOverlay.classList.remove('active');
+  });
+  window.addEventListener('drop', async (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dropOverlay.classList.remove('active');
+    const f = [...(e.dataTransfer.files || [])].find(f => f.type.startsWith('image/'));
+    if (!f) { setStatus('이미지 파일만 사용할 수 있습니다'); return; }
+    await loadFile(f);
+  });
+
+  // -------- Save --------
+
+  function toBase64(bytes) {
+    let s = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(s);
+  }
+  const tsNow = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+
+  btnSave.addEventListener('click', async () => {
+    if (!outData) { setStatus('먼저 적용을 눌러 변환하세요'); return; }
+    const dir = savePath.value.trim();
+    if (TAURI && !dir) { setStatus('저장 경로를 입력하세요'); return; }
+    const out = document.createElement('canvas');
+    out.width = outData.width;
+    out.height = outData.height;
+    out.getContext('2d').putImageData(outData, 0, 0);
+    const blob = await new Promise((r) => out.toBlob(r, 'image/png'));
+    if (!blob) { setStatus('저장 실패: 빈 이미지'); return; }
+    const name = `${tsNow()}_q${colorsSel.value}.png`;
+    try {
+      if (TAURI) {
+        const b64 = toBase64(new Uint8Array(await blob.arrayBuffer()));
+        const savedAt = await TAURI.invoke('save_png_named', { dir, name, dataBase64: b64 });
+        localStorage.setItem(SAVE_PATH_KEY, dir);
+        setStatus(`저장됨: ${savedAt}`);
+      } else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        setStatus(`다운로드: ${name}`);
+      }
+    } catch (err) {
+      setStatus(`저장 실패: ${err}`);
+    }
+  });
+
+  // Initial paint
+  draw();
+  window.attachZoom(canvas, document.getElementById('qtZoomInfo'));
 })();
 </script>
 </body>
