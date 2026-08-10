@@ -306,6 +306,13 @@
       <button id="mgBtnClear" class="danger">전체 제거</button>
     </div>
     <div class="group">
+      <label>방향</label>
+      <select id="mgDir">
+        <option value="h" selected>가로 (한 줄로 이어붙이기)</option>
+        <option value="v">세로 (아래로 쌓기)</option>
+      </select>
+    </div>
+    <div class="group">
       <label>저장 경로</label>
       <input id="mgSavePath" type="text" placeholder="예: C:\Users\SSAFY\Pictures\imagecut" />
       <button id="mgBtnSave" class="primary" title="합쳐진 PNG와 애니메이션 정보 JSON을 함께 저장">저장 (PNG + JSON)</button>
@@ -321,7 +328,7 @@
     <div class="side-panel">
       <h3>애니메이션 스트립</h3>
       <div id="mgList" class="strip-list"></div>
-      <div class="anim-hint">각 스트립은 1행(왼쪽→오른쪽) 기준. 프레임 수는 가로÷세로로 자동 계산되며 직접 수정할 수 있습니다. 위에서부터 0, 1, 2… 순서로 세로로 합쳐집니다.</div>
+      <div class="anim-hint">각 스트립은 1행(왼쪽→오른쪽) 기준. 프레임 수는 가로÷세로로 자동 계산되며 직접 수정할 수 있습니다. 0, 1, 2… 순서로 선택한 방향(가로/세로)으로 이어붙습니다.</div>
     </div>
   </div>
 
@@ -2223,11 +2230,30 @@ window.attachZoom = function (canvas, labelEl) {
   let nextId = 1;
 
   function setStatus(m) { statusEl.textContent = m; }
+  const dirSel = document.getElementById('mgDir');
+  dirSel.addEventListener('change', () => refresh());
+  function isHorizontal() { return dirSel.value === 'h'; }
+
   function sheetSize() {
+    if (isHorizontal()) {
+      return {
+        w: strips.reduce((a, s) => a + s.w, 0),
+        h: strips.reduce((a, s) => Math.max(a, s.h), 0),
+      };
+    }
     return {
       w: strips.reduce((a, s) => Math.max(a, s.w), 0),
       h: strips.reduce((a, s) => a + s.h, 0),
     };
+  }
+  // top-left position of strip i in the merged sheet
+  function stripOrigin(i) {
+    let x = 0, y = 0;
+    for (let j = 0; j < i; j++) {
+      if (isHorizontal()) x += strips[j].w;
+      else y += strips[j].h;
+    }
+    return { x, y };
   }
   function autoFrames(w, h) {
     if (h <= 0) return 1;
@@ -2273,24 +2299,24 @@ window.attachZoom = function (canvas, labelEl) {
     ctx.fillStyle = checkerPattern(k);
     ctx.fillRect(0, 0, W, H);
 
-    let y = 0;
     for (let i = 0; i < strips.length; i++) {
       const s = strips[i];
-      ctx.drawImage(s.img, 0, y);
+      const { x: ox, y: oy } = stripOrigin(i);
+      ctx.drawImage(s.img, ox, oy);
 
       // frame separators
       ctx.strokeStyle = 'rgba(74,163,255,0.9)';
       ctx.lineWidth = Math.max(1, k);
       for (let f = 1; f < s.frames; f++) {
-        const x = Math.round(f * s.w / s.frames);
+        const x = ox + Math.round(f * s.w / s.frames);
         ctx.beginPath();
-        ctx.moveTo(x + 0.5, y);
-        ctx.lineTo(x + 0.5, y + s.h);
+        ctx.moveTo(x + 0.5, oy);
+        ctx.lineTo(x + 0.5, oy + s.h);
         ctx.stroke();
       }
       // strip boundary
       ctx.strokeStyle = 'rgba(255,184,74,0.9)';
-      ctx.strokeRect(0.5, y + 0.5, s.w - 1, s.h - 1);
+      ctx.strokeRect(ox + 0.5, oy + 0.5, s.w - 1, s.h - 1);
 
       // index badge
       const fs = Math.round(13 * k);
@@ -2298,13 +2324,11 @@ window.attachZoom = function (canvas, labelEl) {
       const label = ` ${i}  ${s.name} `;
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = 'rgba(20,20,20,0.8)';
-      ctx.fillRect(0, y, tw, fs + 8 * k);
+      ctx.fillRect(ox, oy, tw, fs + 8 * k);
       ctx.fillStyle = '#ffb84a';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, y + (fs + 8 * k) / 2);
-
-      y += s.h;
+      ctx.fillText(label, ox, oy + (fs + 8 * k) / 2);
     }
   }
 
@@ -2481,23 +2505,22 @@ window.attachZoom = function (canvas, labelEl) {
     out.width = W;
     out.height = H;
     const octx = out.getContext('2d');
-    let y = 0;
     const animations = [];
     for (let i = 0; i < strips.length; i++) {
       const s = strips[i];
-      octx.drawImage(s.img, 0, y);
+      const { x: ox, y: oy } = stripOrigin(i);
+      octx.drawImage(s.img, ox, oy);
       animations.push({
         index: i,
         name: s.name,
-        x: 0,
-        y,
+        x: ox,
+        y: oy,
         width: s.w,
         height: s.h,
         frames: s.frames,
         frameWidth: Math.round(s.w / s.frames),
         frameHeight: s.h,
       });
-      y += s.h;
     }
 
     const base = `${tsNow()}_atlas`;
