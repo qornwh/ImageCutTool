@@ -68,6 +68,7 @@
   #spAnimCanvas { max-width: 100%; max-height: 300px; image-rendering: pixelated; }
   #pxCanvas { image-rendering: pixelated; }
   #plCanvas { image-rendering: pixelated; }
+  #shCanvas { image-rendering: pixelated; }
   #mgCanvas { image-rendering: pixelated; }
   #spCanvas { image-rendering: pixelated; }
   .strip-item.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -127,6 +128,12 @@
   .toolbar input[type="text"] {
     width: 320px; background: #1a1a1a; color: var(--text); border: 1px solid var(--border);
     border-radius: 4px; padding: 4px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+  }
+  .toolbar input[type="range"] { width: 108px; accent-color: var(--accent); }
+  .toolbar input.val {
+    width: 58px; background: #1a1a1a; color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 4px 6px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; text-align: right;
   }
   .toolbar input.ro {
     width: 84px; background: #141414; color: #cfcfcf;
@@ -211,6 +218,7 @@
     <button id="tabQuant" class="tab">색상 다운</button>
     <button id="tabPixel" class="tab">픽셀화</button>
     <button id="tabPal" class="tab">팔레트 매핑</button>
+    <button id="tabSharp" class="tab">선명화</button>
     <div class="tab-bg-ctl" title="모든 탭의 캔버스 배경색 — 미리보기 전용이며 저장 결과에는 영향 없음">
       <label for="stageBgColor">배경</label>
       <input id="stageBgColor" type="color" value="#000000" />
@@ -566,6 +574,69 @@
     <span class="hint">휠: 확대/축소 · 더블클릭: 맞춤 · 드래그&드롭으로도 추가됨 · 옵션 변경 후 적용 버튼 · 저장은 현재 결과 기준</span>
   </div>
   </div><!-- /panelPal -->
+
+  <div id="panelSharp" class="panel hidden">
+  <div class="toolbar">
+    <div class="group">
+      <button id="shBtnLoad">이미지 열기</button>
+      <input id="shFileInput" type="file" accept="image/*" hidden />
+    </div>
+    <div class="group">
+      <label title="경계선을 얼마나 세게 꺾을지 (포토샵 Amount)">양</label>
+      <input id="shAmount" type="range" min="0" max="500" step="1" value="100" />
+      <input id="shAmountVal" class="val" type="number" min="0" max="500" step="1" value="100" />
+      <span class="chk">%</span>
+    </div>
+    <div class="group">
+      <label title="경계선으로 볼 범위의 두께 (포토샵 Radius). 작을수록 얇고 또렷한 테두리">반경</label>
+      <input id="shRadius" type="range" min="0.1" max="20" step="0.1" value="1" />
+      <input id="shRadiusVal" class="val" type="number" min="0.1" max="50" step="0.1" value="1" />
+      <span class="chk">px</span>
+    </div>
+    <div class="group">
+      <label title="이만큼 차이 나는 곳만 경계선으로 봅니다 (포토샵 Threshold). 올리면 매끈한 면의 노이즈가 덜 살아납니다">한계값</label>
+      <input id="shThreshold" type="range" min="0" max="255" step="1" value="0" />
+      <input id="shThresholdVal" class="val" type="number" min="0" max="255" step="1" value="0" />
+    </div>
+    <div class="group">
+      <span class="chk"><input id="shLumOnly" type="checkbox" checked /><label for="shLumOnly" title="밝기 성분에만 적용해 경계에 색 번짐이 생기는 것을 막습니다">밝기만</label></span>
+      <button id="shBtnReset" title="양 100% · 반경 1.0px · 한계값 0으로 되돌리기">기본값</button>
+    </div>
+    <div class="group">
+      <span class="chk"><input id="shShowOrig" type="checkbox" /><label for="shShowOrig">원본 보기</label></span>
+    </div>
+    <div class="group">
+      <label>저장 경로</label>
+      <input id="shSavePath" type="text" placeholder="예: C:\Users\SSAFY\Pictures\imagecut" />
+      <button id="shBtnSave" class="primary">저장</button>
+    </div>
+  </div>
+
+  <div class="sp-body">
+    <div class="stage">
+      <div class="canvas-wrap">
+        <canvas id="shCanvas" width="512" height="320"></canvas>
+      </div>
+    </div>
+    <div class="side-panel">
+      <h3>언샵 마스크</h3>
+      <div id="shInfo" class="anim-info">이미지를 열어주세요</div>
+      <div class="anim-hint">경계선을 찾아 어두운 쪽은 더 어둡게, 밝은 쪽은 더 밝게 꺾어 선명해 보이게 합니다.<br />
+        · <b>양</b>: 꺾는 세기. 100% 근처가 무난하고, 300%를 넘기면 테두리에 하얀 띠(헤일로)가 보입니다.<br />
+        · <b>반경</b>: 경계 두께. 픽셀아트·작은 아이콘은 0.3~1, 사진은 1~2가 적당합니다.<br />
+        · <b>한계값</b>: 차이가 이 값 이하인 곳은 건드리지 않습니다. 피부·하늘 같은 매끈한 면의 노이즈가 도드라지면 3~10으로 올리세요.<br />
+        · <b>밝기만</b>: 색은 그대로 두고 밝기만 꺾어 경계에 색이 번지는 것을 막습니다.<br />
+        투명 픽셀은 그대로 유지되고, 설정을 바꾸면 미리보기에 바로 반영됩니다.</div>
+      <div class="anim-hint">저장 파일명: 원본이름_usm.png</div>
+    </div>
+  </div>
+
+  <div class="status">
+    <span id="shStatus">이미지를 열어주세요</span>
+    <span id="shZoomInfo"></span>
+    <span class="hint">휠: 확대/축소 · 더블클릭: 맞춤 · 드래그&드롭으로도 열림 · 원본 크기 그대로 저장</span>
+  </div>
+  </div><!-- /panelSharp -->
 
   <div id="dropOverlay" class="drop-overlay"><div class="label">여기로 이미지 드롭</div></div>
 
@@ -1502,6 +1573,7 @@
     { key: 'quant',  btn: document.getElementById('tabQuant'),  panel: document.getElementById('panelQuant') },
     { key: 'pixel',  btn: document.getElementById('tabPixel'),  panel: document.getElementById('panelPixel') },
     { key: 'pal',    btn: document.getElementById('tabPal'),    panel: document.getElementById('panelPal') },
+    { key: 'sharp',  btn: document.getElementById('tabSharp'), panel: document.getElementById('panelSharp') },
   ];
   window.activeTab = 'image';
   function selectTab(key) {
@@ -4079,6 +4151,419 @@ window.attachZoom = function (canvas, labelEl) {
   // Initial paint
   draw();
   window.attachZoom(canvas, document.getElementById('pxZoomInfo'));
+})();
+</script>
+
+<script>
+// -------- Unsharp mask ("선명화") --------
+// 흐리게 만든 사본(가우시안 블러)을 원본에서 빼면 경계선만 남는다(= 언샵 마스크).
+// 그 경계선 성분을 원본에 다시 더해 어두운 쪽은 더 어둡게, 밝은 쪽은 더 밝게 꺾는다.
+(() => {
+  const canvas = document.getElementById('shCanvas');
+  const ctx = canvas.getContext('2d');
+  const fileInput = document.getElementById('shFileInput');
+  const btnLoad = document.getElementById('shBtnLoad');
+  const btnReset = document.getElementById('shBtnReset');
+  const btnSave = document.getElementById('shBtnSave');
+  const amountRange = document.getElementById('shAmount');
+  const amountVal = document.getElementById('shAmountVal');
+  const radiusRange = document.getElementById('shRadius');
+  const radiusVal = document.getElementById('shRadiusVal');
+  const thrRange = document.getElementById('shThreshold');
+  const thrVal = document.getElementById('shThresholdVal');
+  const lumChk = document.getElementById('shLumOnly');
+  const showOrigChk = document.getElementById('shShowOrig');
+  const savePath = document.getElementById('shSavePath');
+  const infoEl = document.getElementById('shInfo');
+  const statusEl = document.getElementById('shStatus');
+  const dropOverlay = document.getElementById('dropOverlay');
+
+  const TAURI = (window.__TAURI__ && window.__TAURI__.core) ? window.__TAURI__.core : null;
+  const SAVE_PATH_KEY = 'imagecut.savePath';
+  savePath.value = localStorage.getItem(SAVE_PATH_KEY) || '';
+  const persistPath = () => localStorage.setItem(SAVE_PATH_KEY, savePath.value);
+  savePath.addEventListener('change', persistPath);
+  savePath.addEventListener('blur', persistPath);
+
+  // 마지막 설정 기억 (탭을 다시 열어도 유지)
+  const OPT_KEY = 'imagecut.usmOptions';
+  const DEFAULTS = { amount: 100, radius: 1, threshold: 0, lumOnly: true };
+
+  let img = null;
+  let srcData = null;   // 원본 ImageData
+  let outData = null;   // 선명화 결과
+  let srcName = 'image';
+
+  const setStatus = (t) => { statusEl.textContent = t; };
+  const clampN = (v, lo, hi, dflt) => {
+    const n = parseFloat(v);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
+  };
+
+  // -------- Blur (분리형 가우시안 / 큰 반경은 3-pass 박스 근사) --------
+
+  function gaussKernel(sigma) {
+    const r = Math.max(1, Math.ceil(sigma * 3));
+    const k = new Float32Array(2 * r + 1);
+    const d = 2 * sigma * sigma;
+    let sum = 0;
+    for (let i = -r; i <= r; i++) { const v = Math.exp(-(i * i) / d); k[i + r] = v; sum += v; }
+    for (let i = 0; i < k.length; i++) k[i] /= sum;
+    return { k, r };
+  }
+
+  function gaussH(src, dst, w, h, k, r) {
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        let s = 0;
+        for (let i = -r; i <= r; i++) {
+          let sx = x + i;
+          if (sx < 0) sx = 0; else if (sx >= w) sx = w - 1;
+          s += src[row + sx] * k[i + r];
+        }
+        dst[row + x] = s;
+      }
+    }
+  }
+
+  function gaussV(src, dst, w, h, k, r) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let s = 0;
+        for (let i = -r; i <= r; i++) {
+          let sy = y + i;
+          if (sy < 0) sy = 0; else if (sy >= h) sy = h - 1;
+          s += src[sy * w + x] * k[i + r];
+        }
+        dst[y * w + x] = s;
+      }
+    }
+  }
+
+  // 같은 표준편차를 내는 박스 3장의 폭 (Ivan Kutskir, "Fastest Gaussian blur")
+  function boxSizes(sigma, n) {
+    const wIdeal = Math.sqrt((12 * sigma * sigma / n) + 1);
+    let wl = Math.floor(wIdeal);
+    if (wl % 2 === 0) wl--;
+    const wu = wl + 2;
+    const m = Math.round((12 * sigma * sigma - n * wl * wl - 4 * n * wl - 3 * n) / (-4 * wl - 4));
+    const sizes = [];
+    for (let i = 0; i < n; i++) sizes.push(i < m ? wl : wu);
+    return sizes;
+  }
+
+  function boxH(src, dst, w, h, r) {
+    if (r < 1) { dst.set(src); return; }
+    const inv = 1 / (2 * r + 1);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let acc = src[row] * (r + 1);
+      for (let i = 1; i <= r; i++) acc += src[row + Math.min(i, w - 1)];
+      for (let x = 0; x < w; x++) {
+        dst[row + x] = acc * inv;
+        acc += src[row + Math.min(x + r + 1, w - 1)] - src[row + Math.max(x - r, 0)];
+      }
+    }
+  }
+
+  function boxV(src, dst, w, h, r) {
+    if (r < 1) { dst.set(src); return; }
+    const inv = 1 / (2 * r + 1);
+    for (let x = 0; x < w; x++) {
+      let acc = src[x] * (r + 1);
+      for (let i = 1; i <= r; i++) acc += src[Math.min(i, h - 1) * w + x];
+      for (let y = 0; y < h; y++) {
+        dst[y * w + x] = acc * inv;
+        acc += src[Math.min(y + r + 1, h - 1) * w + x] - src[Math.max(y - r, 0) * w + x];
+      }
+    }
+  }
+
+  // plane을 sigma만큼 흐리게 만들어 그 자리에 되돌려 놓는다 (tmp는 작업용 버퍼)
+  function blurPlane(plane, tmp, w, h, sigma) {
+    if (sigma < 0.05) return;
+    if (sigma <= 4) {
+      const { k, r } = gaussKernel(sigma);
+      gaussH(plane, tmp, w, h, k, r);
+      gaussV(tmp, plane, w, h, k, r);
+      return;
+    }
+    // 반경이 커지면 커널 폭도 그만큼 늘어 느려지므로 박스 3장으로 근사한다.
+    for (const size of boxSizes(sigma, 3)) {
+      const r = (size - 1) >> 1;
+      boxH(plane, tmp, w, h, r);
+      boxV(tmp, plane, w, h, r);
+    }
+  }
+
+  // -------- Unsharp mask --------
+
+  function unsharp(amountPct, radius, threshold, lumOnly) {
+    const w = srcData.width, h = srcData.height, src = srcData.data;
+    const n = w * h;
+    const out = new ImageData(w, h);
+    const od = out.data;
+    od.set(src);
+
+    const amount = amountPct / 100;
+    if (amount <= 0 || radius < 0.05) return out;
+
+    // 알파를 곱한 채널을 흐리게 한 뒤 다시 나눈다.
+    // (투명 픽셀의 쓰레기 색이 경계로 새어나오는 것을 막는다)
+    const pr = new Float32Array(n), pg = new Float32Array(n);
+    const pb = new Float32Array(n), pa = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const o = i * 4, a = src[o + 3], f = a / 255;
+      pr[i] = src[o] * f; pg[i] = src[o + 1] * f; pb[i] = src[o + 2] * f; pa[i] = a;
+    }
+    const tmp = new Float32Array(n);
+    blurPlane(pr, tmp, w, h, radius);
+    blurPlane(pg, tmp, w, h, radius);
+    blurPlane(pb, tmp, w, h, radius);
+    blurPlane(pa, tmp, w, h, radius);
+
+    const clamp8 = (v) => v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+    for (let i = 0; i < n; i++) {
+      const o = i * 4;
+      if (src[o + 3] < 8) continue;               // 투명 픽셀은 원본 그대로
+      const r = src[o], g = src[o + 1], b = src[o + 2];
+      const ba = pa[i];
+      const k = ba > 0.5 ? 255 / ba : 0;
+      const br = k ? pr[i] * k : r, bg = k ? pg[i] * k : g, bb = k ? pb[i] * k : b;
+
+      if (lumOnly) {
+        // 밝기 차이만 꺾으면 경계에 색이 번지지 않는다
+        const d = (0.299 * r + 0.587 * g + 0.114 * b) - (0.299 * br + 0.587 * bg + 0.114 * bb);
+        if (Math.abs(d) < threshold) continue;
+        const add = amount * d;
+        od[o] = clamp8(r + add); od[o + 1] = clamp8(g + add); od[o + 2] = clamp8(b + add);
+      } else {
+        const dr = r - br, dg = g - bg, db = b - bb;
+        od[o]     = Math.abs(dr) < threshold ? r : clamp8(r + amount * dr);
+        od[o + 1] = Math.abs(dg) < threshold ? g : clamp8(g + amount * dg);
+        od[o + 2] = Math.abs(db) < threshold ? b : clamp8(b + amount * db);
+      }
+    }
+    return out;
+  }
+
+  // -------- UI --------
+
+  function options() {
+    return {
+      amount: clampN(amountVal.value, 0, 500, DEFAULTS.amount),
+      radius: clampN(radiusVal.value, 0.1, 50, DEFAULTS.radius),
+      threshold: clampN(thrVal.value, 0, 255, DEFAULTS.threshold),
+      lumOnly: lumChk.checked,
+    };
+  }
+
+  function setOptions(o) {
+    amountRange.value = amountVal.value = o.amount;
+    radiusRange.value = radiusVal.value = o.radius;
+    thrRange.value = thrVal.value = o.threshold;
+    lumChk.checked = !!o.lumOnly;
+  }
+
+  function persistOptions() {
+    try { localStorage.setItem(OPT_KEY, JSON.stringify(options())); } catch {}
+  }
+
+  function draw() {
+    if (!img) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#666';
+      ctx.font = '16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('이미지 열기 또는 드래그&드롭', canvas.width / 2, canvas.height / 2);
+      return;
+    }
+    ctx.putImageData((showOrigChk.checked || !outData) ? srcData : outData, 0, 0);
+  }
+
+  function updateStatus() {
+    if (!img) { setStatus('이미지를 열어주세요'); infoEl.textContent = '이미지를 열어주세요'; return; }
+    const o = options();
+    const parts = [
+      `${srcData.width}×${srcData.height}`,
+      `양 ${o.amount}%`,
+      `반경 ${o.radius}px`,
+      `한계값 ${o.threshold}`,
+    ];
+    if (o.lumOnly) parts.push('밝기만');
+    if (showOrigChk.checked) parts.push('(원본 표시 중)');
+    setStatus(parts.join(' · '));
+    infoEl.textContent = o.amount === 0
+      ? '양이 0%라 원본과 같습니다'
+      : '적용됨 — 저장 버튼으로 PNG 저장';
+  }
+
+  let applyTimer = null;
+  function apply(delay) {
+    if (!img) return;
+    clearTimeout(applyTimer);
+    applyTimer = setTimeout(() => {
+      const o = options();
+      outData = unsharp(o.amount, o.radius, o.threshold, o.lumOnly);
+      updateStatus();
+      draw();
+      persistOptions();
+    }, delay || 0);
+  }
+
+  // 슬라이더 ↔ 숫자 입력 동기화
+  function link(range, num, lo, hi, dflt) {
+    range.addEventListener('input', () => { num.value = range.value; updateStatus(); apply(120); });
+    const fromNum = () => {
+      const v = clampN(num.value, lo, hi, dflt);
+      num.value = v;
+      range.value = v;    // 슬라이더 범위를 넘는 값은 슬라이더 끝에 붙는다
+      updateStatus();
+      apply(0);
+    };
+    num.addEventListener('change', fromNum);
+    num.addEventListener('blur', fromNum);
+  }
+  link(amountRange, amountVal, 0, 500, DEFAULTS.amount);
+  link(radiusRange, radiusVal, 0.1, 50, DEFAULTS.radius);
+  link(thrRange, thrVal, 0, 255, DEFAULTS.threshold);
+
+  lumChk.addEventListener('change', () => { updateStatus(); apply(0); });
+  showOrigChk.addEventListener('change', () => { updateStatus(); draw(); });
+  btnReset.addEventListener('click', () => {
+    setOptions(DEFAULTS);
+    updateStatus();
+    apply(0);
+  });
+
+  // 저장된 설정 복원
+  try {
+    const saved = JSON.parse(localStorage.getItem(OPT_KEY) || 'null');
+    if (saved) setOptions(Object.assign({}, DEFAULTS, saved));
+  } catch {}
+
+  // -------- Load image --------
+
+  btnLoad.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async (e) => {
+    const f = (e.target.files || [])[0];
+    if (f) await loadFile(f);
+    fileInput.value = '';
+  });
+
+  async function loadFile(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      img = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = rej;
+        im.src = url;
+      });
+    } catch {
+      setStatus('이미지를 열 수 없습니다');
+      return;
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    srcName = (file.name || 'image').replace(/\.[^.]+$/, '');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const off = document.createElement('canvas');
+    off.width = img.naturalWidth;
+    off.height = img.naturalHeight;
+    const octx = off.getContext('2d');
+    octx.drawImage(img, 0, 0);
+    srcData = octx.getImageData(0, 0, off.width, off.height);
+    outData = null;
+    showOrigChk.checked = false;
+    setStatus('처리 중...');
+    draw();
+    apply(20);
+  }
+
+  // Sharpen-tab drag & drop
+  let dragDepth = 0;
+  function isFileDrag(e) {
+    return window.activeTab === 'sharp' &&
+      e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  }
+  window.addEventListener('dragenter', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    dropOverlay.classList.add('active');
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!isFileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropOverlay.classList.remove('active');
+  });
+  window.addEventListener('drop', async (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dropOverlay.classList.remove('active');
+    const f = [...(e.dataTransfer.files || [])].find(f => f.type.startsWith('image/'));
+    if (!f) { setStatus('이미지 파일만 사용할 수 있습니다'); return; }
+    await loadFile(f);
+  });
+
+  // -------- Save --------
+
+  function toBase64(bytes) {
+    let s = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(s);
+  }
+
+  btnSave.addEventListener('click', async () => {
+    if (!outData) { setStatus('먼저 이미지를 열어주세요'); return; }
+    const dir = savePath.value.trim();
+    if (TAURI && !dir) { setStatus('저장 경로를 입력하세요'); return; }
+    const out = document.createElement('canvas');
+    out.width = outData.width;
+    out.height = outData.height;
+    out.getContext('2d').putImageData(outData, 0, 0);
+    const blob = await new Promise((r) => out.toBlob(r, 'image/png'));
+    if (!blob) { setStatus('저장 실패: 빈 이미지'); return; }
+    const safe = (srcName || 'image').replace(/[\\/:*?"<>|]/g, '_');
+    const name = `${safe}_usm.png`;
+    try {
+      if (TAURI) {
+        const b64 = toBase64(new Uint8Array(await blob.arrayBuffer()));
+        const savedAt = await TAURI.invoke('save_png_named', { dir, name, dataBase64: b64 });
+        localStorage.setItem(SAVE_PATH_KEY, dir);
+        setStatus(`저장됨: ${savedAt}`);
+      } else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        setStatus(`다운로드: ${name}`);
+      }
+    } catch (err) {
+      setStatus(`저장 실패: ${err}`);
+    }
+  });
+
+  // Initial paint
+  draw();
+  window.attachZoom(canvas, document.getElementById('shZoomInfo'));
 })();
 </script>
 </body>
